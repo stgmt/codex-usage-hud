@@ -20677,6 +20677,12 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             width: auto !important;
             min-width: 0 !important;
           }
+          #${rootId} [data-panel="request"],
+          #${rootId} [data-panel="request"] .codex-usage-hud-collapsed {
+            border: none !important;
+            box-shadow: none !important;
+            outline: none !important;
+          }
           #${rootId} [data-panel="request"] .codex-usage-hud-main {
             background: #20242e;
             border: 1px solid #343b4a;
