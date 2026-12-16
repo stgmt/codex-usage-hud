@@ -159,6 +159,9 @@ def payload_from_snapshot(
     if snapshot.error and snapshot.status in {"missing", "error"}:
         top_line = f"{_status_label(snapshot.status)} | {_compact(snapshot.error, 120)}"
     top_progress = _top_progress(snapshot)
+    from .tokenplan_usage import tokenplan_snapshot
+
+    tokenplan = tokenplan_snapshot()
     if snapshot.error and snapshot.status in {"missing", "error"}:
         top_progress = {
             "collapsed": [_top_progress_metric(top_line, 1.0, "error")],
@@ -244,6 +247,7 @@ def payload_from_snapshot(
         ),
         top_details=top_details,
         top_progress=top_progress,
+        tokenplan=tokenplan,
         top_copies=(history_scope.externalize(_top_copy_texts(snapshot), text=True)
                     if history_scope is not None else _top_copy_texts(snapshot)),
         request_rows=_request_rows(snapshot, limit=request_rows_limit),

@@ -520,6 +520,30 @@ TEXT = r"""
   }
 
   function renderTopProgress(root, payload) {
+    const tp = payload?.tokenplan || {};
+    if (tp && tp.available) {
+      const fmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
+      const fmtDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[3]}.${m[2]}` : ""; };
+      const wUsed = fmtPct(tp.weekly?.usedPercent);
+      const wCap = fmtPct(tp.weekly?.limitPercent);
+      const mUsed = fmtPct(tp.monthly?.usedPercent);
+      const tpCollapsed = root.querySelector('[data-field="topCollapsedProgress"]');
+      if (tpCollapsed) {
+        tpCollapsed.replaceChildren();
+        tpCollapsed.textContent = `Tokenplan · нед. ${wUsed}%/${wCap}% · мес. ${mUsed}%`;
+        delete tpCollapsed.dataset.count;
+      }
+      const tpMain = root.querySelector(`.${topClass} .codex-usage-hud-main`);
+      if (tpMain) tpMain.dataset.progress = "true";
+      const setField = (name, value) => { root.querySelectorAll(`[data-field="${name}"]`).forEach((el) => { el.textContent = value; }); };
+      setField("tokenplanPlan", tp.plan ? `План: ${tp.plan}` : "Tokenplan");
+      setField("tokenplanWeek", `Неделя: ${wUsed}% месячного лимита (потолок ${wCap}%)${tp.weekly?.resetsAt ? ` · сброс ${fmtDate(tp.weekly.resetsAt)}` : ""}`);
+      setField("tokenplanMonth", `Месяц: ${mUsed}%${tp.monthly?.resetsAt ? ` · сброс ${fmtDate(tp.monthly.resetsAt)}` : ""}`);
+      setField("tokenplanPeriod", tp.periodEnd ? `Подписка до ${fmtDate(tp.periodEnd)}` : "");
+      setField("tokenplanError", "");
+      ctx.lifecycle.frame("budget", () => refresh(root));
+      return;
+    }
     const progress = payload?.topProgress || {};
     const themeTokens = payload?.theme?.tokens || {};
     const main = root.querySelector(`.${topClass} .codex-usage-hud-main`);

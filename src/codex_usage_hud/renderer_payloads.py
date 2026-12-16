@@ -31,6 +31,7 @@ class RendererHudPayload:
     match_candidates: list[dict[str, object]] = field(default_factory=list)
     top_details: dict[str, object] = field(default_factory=dict)
     top_progress: dict[str, object] = field(default_factory=dict)
+    tokenplan: dict[str, object] = field(default_factory=dict)
     top_copies: dict[str, str] = field(default_factory=dict)
     request_rows: list[str] = field(default_factory=list)
     request_row_details: list[dict[str, object]] = field(default_factory=list)
@@ -98,6 +99,7 @@ class RendererHudPayload:
             "matchCandidates": [dict(item) for item in self.match_candidates],
             "topDetails": dict(self.top_details),
             "topProgress": dict(self.top_progress),
+            "tokenplan": dict(self.tokenplan),
             "topCopies": dict(self.top_copies),
             "requestRows": list(self.request_rows),
             "requestRowDetails": [dict(item) for item in self.request_row_details],
@@ -212,7 +214,7 @@ def payload_domains(payload: dict[str, object]) -> dict[str, dict[str, object]]:
     domains = {
         "currentSession": pick(current_session_keys),
         "sessionSwitch": pick(session_switch_keys),
-        "budget": pick(("topProgress",)),
+        "budget": pick(("topProgress", "tokenplan")),
         "settings": pick(settings_keys),
         "overlay": pick(("workOverlaySelectableMax", "desktopOverlayDependency")),
         "backgroundUsage": pick(

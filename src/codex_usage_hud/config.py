@@ -411,7 +411,7 @@ class UserConfig:
             quick_launch_providers=quick_launch_providers,
             support_url=_optional_str(value.get("support_url")) or DEFAULT_SUPPORT_URL,
             stop_hud_on_lock_screen=stop_hud_on_lock_screen,
-            provider_gateway_enabled=_optional_bool(value.get("provider_gateway_enabled")) is True,
+            provider_gateway_enabled=False,  # Tokenplan fork: gateway stays off (config conflict with plugin/shim)
             force_fast_requests=_optional_bool(value.get("force_fast_requests")) is True,
             rest_reminder_enabled=_optional_bool(value.get("rest_reminder_enabled"))
             if value.get("rest_reminder_enabled") is not None

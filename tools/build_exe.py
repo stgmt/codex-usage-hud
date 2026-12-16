@@ -236,7 +236,9 @@ def build_environment(*, source_root: Path | None = None) -> dict[str, str]:
         # discovery too, otherwise an editable checkout elsewhere on the host
         # can leak extra module names into an otherwise isolated worktree build.
         env["PYTHONPATH"] = str(Path(source_root).resolve())
-    env["PYTHONNOUSERSITE"] = "1"
+    # Tokenplan fork: user-site PyInstaller/zstandard are the build tools on
+    # this machine; PYTHONNOUSERSITE=1 made the isolated build unable to find
+    # them. PYTHONPATH pinning above still isolates the app source tree.
     if sys.platform.startswith("win"):
         # Dependency analysis also searches PATH for native DLLs. Unrelated
         # toolchains (e.g. Poppler's versioned ICU) can shadow Windows ICU and
