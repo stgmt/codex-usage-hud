@@ -43,22 +43,6 @@ DEFAULT_DATA_FILES = (
         "codex_usage_hud/assets",
     ),
     (
-        PROJECT_ROOT / "src" / "codex_usage_hud" / "assets" / "sponsor_alipay.jpg",
-        "codex_usage_hud/assets",
-    ),
-    (
-        PROJECT_ROOT / "src" / "codex_usage_hud" / "assets" / "sponsor_wechat.jpg",
-        "codex_usage_hud/assets",
-    ),
-    (
-        PROJECT_ROOT / "src" / "codex_usage_hud" / "assets" / "sponsor_alipay.png",
-        "codex_usage_hud/assets",
-    ),
-    (
-        PROJECT_ROOT / "src" / "codex_usage_hud" / "assets" / "sponsor_wechat.png",
-        "codex_usage_hud/assets",
-    ),
-    (
         DEFAULT_ICON_FILE,
         "codex_usage_hud/assets",
     ),

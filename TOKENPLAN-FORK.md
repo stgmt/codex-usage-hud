@@ -61,6 +61,10 @@ Codex plugin, not as a separate product.
 
 ## Status
 
-Groundwork only (2026-12-16): branch pinned at v1.7.1, decisions recorded.
-Implementation (strip, RU pill, Tokenplan collector, packaging) follows in the
-plugin integration task T-CDTP-16.
+Implemented 2026-12-16 (T-CDTP-16): pill-only composer-footer RU Tokenplan
+pill with collector; gateway/proxy/pricing-sync/sponsor stubbed to passthrough
+semantics (gateway forced off in config load, desktop bubbles disabled via
+config), feature tests removed. Dormant renderer fragments (settings shell,
+session cleanup, background usage) remain in the bundle but are unreachable
+from the pill UI; deeper deletion is deferred maintenance. Live-verified on
+Codex Desktop 26.1212.4238.

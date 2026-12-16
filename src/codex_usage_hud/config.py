@@ -387,7 +387,7 @@ class UserConfig:
                 value.get("weekly_reset_time"), defaults.weekly_reset_time
             ),
             display_mode=normalize_display_mode(value.get("display_mode")),
-            work_overlay_max_items=work_overlay_max_items,
+            work_overlay_max_items=0,  # Tokenplan fork: desktop bubbles disabled
             work_overlay_side=normalize_work_overlay_side(value.get("work_overlay_side")),
             model_prices=prices,
             pricing_versions=pricing_versions,

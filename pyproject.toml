@@ -63,10 +63,6 @@ packages = ["src/codex_usage_hud"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "src/codex_usage_hud/assets/renderer.bundle.js" = "codex_usage_hud/assets/renderer.bundle.js"
-"src/codex_usage_hud/assets/sponsor_alipay.jpg" = "codex_usage_hud/assets/sponsor_alipay.jpg"
-"src/codex_usage_hud/assets/sponsor_wechat.jpg" = "codex_usage_hud/assets/sponsor_wechat.jpg"
-"src/codex_usage_hud/assets/sponsor_alipay.png" = "codex_usage_hud/assets/sponsor_alipay.png"
-"src/codex_usage_hud/assets/sponsor_wechat.png" = "codex_usage_hud/assets/sponsor_wechat.png"
 "icon/hud-app-icon.ico" = "codex_usage_hud/assets/hud-app-icon.ico"
 "src/codex_usage_hud/assets/openai-pricing-snapshot.json" = "codex_usage_hud/assets/openai-pricing-snapshot.json"
 "THIRD_PARTY_NOTICES.md" = "THIRD_PARTY_NOTICES.md"
