@@ -225,6 +225,10 @@ def payload_domains(payload: dict[str, object]) -> dict[str, dict[str, object]]:
         ),
         "diagnostics": pick(("debug", "runtimeErrors", "connectionHealth")),
     }
+    tokenplan = payload.get("tokenplan")
+    if isinstance(tokenplan, dict) and tokenplan:
+        domains["currentSession"] = {**domains["currentSession"], "tokenplan": dict(tokenplan)}
+        domains["sessionSwitch"] = {**domains["sessionSwitch"], "tokenplan": dict(tokenplan)}
     usage_insights = payload.get("usageInsights")
     if isinstance(usage_insights, dict) and usage_insights:
         domains["usageInsights"] = {"usageInsights": dict(usage_insights)}

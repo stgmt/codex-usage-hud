@@ -107,7 +107,7 @@ TEXT = r"""
         </div>
         <div class="codex-usage-hud-startup-progress-label" data-field="startupProgressLabel"></div>
       </div>
-    ` + panelMarkup("top", "", "Tokenplan usage") + settingsChromeMarkup();
+    ` + panelMarkup("request", "", "Tokenplan usage") + settingsChromeMarkup();
     document.body.appendChild(root);
     applyPanelStates(root);
     bindRoot(root);

@@ -4756,6 +4756,16 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     setText(root, "requestLine", payload?.requestLine || "本次请求 等待");
     setText(root, "requestLineExpanded", payload?.requestLine || "最近模型请求轮次");
     renderOutputSpeed(root, payload || {});
+    const tp = payload?.tokenplan || {};
+    if (tp && tp.available) {
+      const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
+      const tpColor = (v) => (typeof v === "number" && v >= 85) ? "#fb923c" : "#f3f4f6";
+      const tpHtml = `<span style="color:#f59e0b">●</span> нед. <span style="color:${tpColor(tp.weekly?.usedPercent)};font-weight:700">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · мес. <span style="color:${tpColor(tp.monthly?.usedPercent)};font-weight:700">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
+      root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => { node.innerHTML = tpHtml; });
+      const tpMain = root.querySelector('[data-panel="request"] .codex-usage-hud-main');
+      if (tpMain) { tpMain.style.background = "#20242e"; tpMain.style.border = "1px solid #343b4a"; tpMain.style.borderRadius = "999px"; tpMain.style.padding = "5px 12px"; tpMain.style.color = "#e5e7eb"; }
+      root.querySelectorAll('[data-panel="request"] [data-composer-badge], [data-panel="request"] [data-field="outputSpeed"]').forEach((node) => { node.style.display = "none"; });
+    }
     root.querySelectorAll('[data-field="topLine"], [data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
       node.classList.remove(warningClass);
     });
@@ -4798,6 +4808,16 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     setText(root, "requestLine", payload?.requestLine || "本次请求 等待");
     setText(root, "requestLineExpanded", payload?.requestLine || "最近模型请求轮次");
     renderOutputSpeed(root, payload || {});
+    const tp = payload?.tokenplan || {};
+    if (tp && tp.available) {
+      const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
+      const tpColor = (v) => (typeof v === "number" && v >= 85) ? "#fb923c" : "#f3f4f6";
+      const tpHtml = `<span style="color:#f59e0b">●</span> нед. <span style="color:${tpColor(tp.weekly?.usedPercent)};font-weight:700">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · мес. <span style="color:${tpColor(tp.monthly?.usedPercent)};font-weight:700">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
+      root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => { node.innerHTML = tpHtml; });
+      const tpMain = root.querySelector('[data-panel="request"] .codex-usage-hud-main');
+      if (tpMain) { tpMain.style.background = "#20242e"; tpMain.style.border = "1px solid #343b4a"; tpMain.style.borderRadius = "999px"; tpMain.style.padding = "5px 12px"; tpMain.style.color = "#e5e7eb"; }
+      root.querySelectorAll('[data-panel="request"] [data-composer-badge], [data-panel="request"] [data-field="outputSpeed"]').forEach((node) => { node.style.display = "none"; });
+    }
     root.querySelectorAll('[data-field="topLine"], [data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
       node.classList.remove(warningClass);
     });
@@ -27043,15 +27063,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       }
 
       function backgroundUsageNotificationMarkup() {
-        return `
-          <button type="button" class="codex-usage-hud-background-notification"
-            data-action="background-usage-open-notification" data-visible="false"
-            title="后台用量提醒" aria-label="后台用量提醒" aria-hidden="true" tabindex="-1">
-            <span aria-hidden="true">▥</span>
-            <span class="codex-usage-hud-background-notification-count"
-              data-field="backgroundUsageNotificationCount" hidden></span>
-          </button>
-        `;
+        return ``;
       }
 
       function settingsButtonMarkup() {
@@ -27063,19 +27075,11 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       function panelMarkup(name, glyph, ariaLabel) {
         const glyphMarkup = glyph ? `<span class="codex-usage-hud-glyph">${glyph}</span>` : "";
         const panelSettingsMarkup = "";  // Tokenplan fork: no settings button on the pill
-        const tokenBadgeMarkup = name === "request"
-          ? (composerBadgeEnabled
-            ? `<span class="codex-usage-hud-token-badge" data-composer-badge="idle"><span class="codex-usage-hud-token-badge-text" data-field="requestComposerTokens">TikToken:0 Ts</span></span>`
-            : "")
-          : "";
+        const tokenBadgeMarkup = "";
         const updateButtonMarkup = name === "top"
           ? `<button class="codex-usage-hud-update-button" data-action="update-action" title="" aria-label="" hidden>↓</button>`
           : "";
-        const leftControlsMarkup = name === "top"
-          ? `<div class="codex-usage-hud-left-controls">${updateButtonMarkup}</div>`
-          : (name === "request"
-            ? `<span class="codex-usage-hud-connection-dot" data-field="connectionDot" data-state="ok" title="CDP 连接正常" aria-label="CDP 连接正常" role="img"></span>`
-            : "");
+        const leftControlsMarkup = "";
         const backgroundNotificationMarkup = name === "request"
           ? backgroundUsageNotificationMarkup()
           : "";
@@ -27124,17 +27128,20 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       function requestExpandedMarkup() {
         return `
           <div class="codex-usage-hud-expanded-shell">
-            <div class="codex-usage-hud-request-subhead"><span>轮次流水</span><span>最新在上</span></div>
-            <div class="codex-usage-hud-request-list" data-field="requestRows"></div>
-            <div class="codex-usage-hud-active-session-candidates" data-field="activeSessionCandidates" hidden></div>
-            <div class="codex-usage-hud-panel-header" data-action="toggle" data-notification-visible="false">
-              <div class="codex-usage-hud-left-controls">
-                <button class="codex-usage-hud-handle" data-action="move" title="移动" aria-label="移动">⋮⋮</button>
-                <span class="codex-usage-hud-connection-dot" data-field="connectionDot" data-state="ok" title="CDP 连接正常" aria-label="CDP 连接正常" role="img"></span>
-              </div>
-              <div class="codex-usage-hud-title codex-usage-hud-line" data-action="toggle" data-field="requestLineExpanded"></div>
-              <span class="codex-usage-hud-output-speed" data-field="outputSpeed" hidden><span data-field="outputSpeedValue"></span><span class="codex-usage-hud-speed-icon" data-field="outputSpeedIcon" role="img"></span></span>
-              ${backgroundUsageNotificationMarkup()}
+            <div class="codex-usage-hud-panel-header" data-action="toggle">
+              <div class="codex-usage-hud-title" data-action="toggle">Tokenplan usage</div>
+            </div>
+            <div class="codex-usage-hud-top-body">
+              <section class="codex-usage-hud-top-card">
+                <div class="codex-usage-hud-card-head">
+                  <div class="codex-usage-hud-card-title">Подписка Tokenplan</div>
+                </div>
+                <div class="codex-usage-hud-value" data-field="tokenplanPlan"></div>
+                <div class="codex-usage-hud-value" data-field="tokenplanWeek"></div>
+                <div class="codex-usage-hud-value" data-field="tokenplanMonth"></div>
+                <div class="codex-usage-hud-value" data-field="tokenplanPeriod"></div>
+                <div class="codex-usage-hud-value" data-field="tokenplanError"></div>
+              </section>
             </div>
             ${requestExpandedResizeMarkup()}
           </div>
@@ -31451,7 +31458,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
         </div>
         <div class="codex-usage-hud-startup-progress-label" data-field="startupProgressLabel"></div>
       </div>
-    ` + panelMarkup("top", "", "Tokenplan usage") + settingsChromeMarkup();
+    ` + panelMarkup("request", "", "Tokenplan usage") + settingsChromeMarkup();
     document.body.appendChild(root);
     applyPanelStates(root);
     bindRoot(root);
