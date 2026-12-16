@@ -421,7 +421,7 @@ def run_loading_feedback_helper(state_file: str | Path) -> int:
     restart_path = _loading_feedback_restart_path(path)
     restart_button = tk.Button(
         shell,
-        text="重启 Codex",
+        text="Перезапустить Codex",
         anchor="center",
         bg="#F3D27A",
         fg="#10161D",
@@ -442,7 +442,7 @@ def run_loading_feedback_helper(state_file: str | Path) -> int:
             )
         except OSError:
             return
-        restart_button.configure(state="disabled", text="正在重启…")
+        restart_button.configure(state="disabled", text="Перезапуск…")
 
     restart_button.configure(command=request_restart)
 

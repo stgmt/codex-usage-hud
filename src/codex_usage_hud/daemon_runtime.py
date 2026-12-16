@@ -36,10 +36,10 @@ HUD_AUTO_RESTART_CODEX = 33
 HUD_SUSPEND_FOR_SESSION_LOCK = 34
 WORK_OVERLAY_RESTART_ACTION_ID = "restart-codex-for-renderer"
 DAEMON_RENDERER_RECOVERY_FAILURE_LIMIT = 3
-RENDERER_RECOVERY_NOTICE_TITLE = "检测到 Codex App 未启用 CDP"
-RENDERER_RECOVERY_NOTICE_MESSAGE = "正在以 CDP 模式重新启动，请稍候。"
-RENDERER_RESTART_NOTICE_TITLE = "正在重启 Codex"
-RENDERER_RESTART_NOTICE_MESSAGE = "正在以 CDP 模式重启 Codex App，请稍候。"
+RENDERER_RECOVERY_NOTICE_TITLE = "Codex App запущен без CDP"
+RENDERER_RECOVERY_NOTICE_MESSAGE = "Перезапускаю в режиме CDP, подождите."
+RENDERER_RESTART_NOTICE_TITLE = "Перезапуск Codex"
+RENDERER_RESTART_NOTICE_MESSAGE = "Перезапускаю Codex App в режиме CDP, подождите."
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -325,8 +325,8 @@ def _wait_for_renderer_recovery_retry(
         close = getattr(current_loading, "close", None)
         if callable(close):
             close()
-    title = "Renderer HUD 恢复失败"
-    message = "Codex 主窗口或 CDP 调试端口未就绪。保存好当前工作后，点击重试。"
+    title = "Не удалось восстановить HUD"
+    message = "Главное окно Codex или отладочный порт CDP не готовы. Сохраните работу и нажмите повтор."
     try:
         card = services.create_loading(args, title=title, message=message).start()
     except Exception as exc:
@@ -508,8 +508,8 @@ def run_daemon(
             if startup.mode == DEFAULT_DAEMON_STARTUP_WAIT:
                 startup_loading = services.create_loading(
                     args,
-                    title="正在启动 Renderer HUD",
-                    message="正在检查 Codex 的 CDP 连接…",
+                    title="Запуск HUD",
+                    message="Проверяю подключение к Codex по CDP…",
                 ).start()
             if (
                 startup.mode == DEFAULT_DAEMON_STARTUP_RENDERER
@@ -517,8 +517,8 @@ def run_daemon(
             ):
                 startup_loading = services.create_loading(
                     args,
-                    title="正在启动 Renderer HUD",
-                    message="正在以调试模式启动 Codex App...",
+                    title="Запуск HUD",
+                    message="Запускаю Codex App в режиме отладки…",
                 ).start()
                 try:
                     launch_port = (
@@ -643,8 +643,8 @@ def run_daemon(
                             return RENDERER_HUD_UNAVAILABLE
                         startup_loading = services.create_loading(
                             args,
-                            title="正在重启 Codex",
-                            message="正在以调试/CDP 模式重启 Codex App，并重新尝试注入 HUD...",
+                            title="Перезапуск Codex",
+                            message="Перезапускаю Codex App в режиме CDP и повторяю инжекцию HUD…",
                         ).start()
                         previous_pid = _manager_primary_pid(manager)
                         if not restart():
@@ -691,7 +691,7 @@ def run_daemon(
                         startup_loading = services.create_loading(
                             args,
                             title=RENDERER_RESTART_NOTICE_TITLE,
-                            message="正在以调试/CDP 模式重启 Codex App，并重新尝试注入 HUD...",
+                            message="Перезапускаю Codex App в режиме CDP и повторяю инжекцию HUD…",
                         ).start()
                     # This branch now serves only user-initiated restarts
                     # (the restart card / settings command). Renderer-hung
@@ -732,8 +732,8 @@ def run_daemon(
                             return RENDERER_HUD_UNAVAILABLE
                         startup_loading = services.create_loading(
                             args,
-                            title="正在重启 Codex",
-                            message="正在以调试/CDP 模式重启 Codex App，并重新尝试注入 HUD...",
+                            title="Перезапуск Codex",
+                            message="Перезапускаю Codex App в режиме CDP и повторяю инжекцию HUD…",
                         ).start()
                         previous_pid = _manager_primary_pid(manager)
                         if not restart():

@@ -85,8 +85,8 @@ from .updater import AutoUpdateManager
 
 _LOGGER = logging.getLogger(__name__)
 
-RENDERER_STARTUP_NOTICE_TITLE = "正在启动 Renderer"
-RENDERER_STARTUP_NOTICE_MESSAGE = "HUD 正在检查 Codex 的 CDP 连接，请稍候。"
+RENDERER_STARTUP_NOTICE_TITLE = "Запуск HUD"
+RENDERER_STARTUP_NOTICE_MESSAGE = "HUD проверяет подключение к Codex по CDP, подождите."
 # A Codex update can close the old Desktop process after the daemon has
 # already classified the initial HUD attach.  Keep that handoff window open
 # long enough for the replacement process to appear, while retaining the
@@ -142,8 +142,8 @@ def _prepare_renderer_startup_feedback(
     return _ensure_loading_feedback_started(
         args,
         loading_card,
-        title="正在启动 Renderer HUD",
-        message="正在检查 Codex 的 CDP 连接…",
+        title="Запуск HUD",
+        message="Проверяю подключение к Codex по CDP…",
     )
 
 
@@ -152,8 +152,8 @@ def _wait_for_renderer_restart_request(
     work_overlay: DesktopWorkOverlay,
     loading_card: object | None,
 ) -> bool:
-    title = "需要重启 Codex"
-    message = "当前 Codex 未开启 HUD 所需的 CDP。保存好当前工作后，点击重启继续。"
+    title = "Требуется перезапуск Codex"
+    message = "Текущий Codex запущен без CDP для HUD. Сохраните работу и нажмите перезапуск."
     if work_overlay.offer_codex_restart(title=title, message=message):
         if loading_card is not None:
             loading_card.close()
@@ -173,8 +173,8 @@ def _wait_for_renderer_restart_request(
     card = _ensure_loading_feedback_started(
         args,
         card,
-        title="正在启动 Renderer HUD",
-        message="正在检查 Codex 的 CDP 连接…",
+        title="Запуск HUD",
+        message="Проверяю подключение к Codex по CDP…",
     )
     if not card.offer_codex_restart(title=title, message=message):
         card.close()
@@ -386,7 +386,7 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
             codex_was_running = startup_plan.scenario in {ports.RENDERER_STARTUP_ATTACH, ports.RENDERER_STARTUP_RESTART_REQUIRED}
             if startup_plan.scenario == ports.RENDERER_STARTUP_LAUNCH:
                 if local_loading is not None and not seamless_recovery:
-                    local_loading.update(title='正在启动 Renderer HUD', message='正在以调试/CDP 模式启动 Codex App...')
+                    local_loading.update(title='Запуск HUD', message='Запускаю Codex App в режиме CDP…')
                 if not ports.launch_codex_app(debugger=True):
                     if local_loading is not None:
                         local_loading.close()
@@ -583,13 +583,13 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                 wait_for_window = cold_start_attach or (sys.platform.startswith('win') and (not codex_was_running))
                 launch_if_missing = False
                 if local_loading is not None and not seamless_recovery:
-                    local_loading.update(title='正在切换到 Renderer HUD' if cold_start_attach else '正在启动 Renderer HUD', message='正在拉起 Codex 主窗口并切到前台，确保 Renderer 注入目标正确...')
+                    local_loading.update(title='Переключение на HUD' if cold_start_attach else 'Запуск HUD', message='Вывожу главное окно Codex на передний план для инжекции HUD…')
                 window_prepared, window_status, window_reason, window_hwnd = ports._prepare_codex_window_for_renderer(timeout_seconds=ports.RENDERER_WINDOW_PREPARE_TIMEOUT_SECONDS, launch_if_missing=launch_if_missing)
                 if not window_prepared:
                     ports._LOGGER.info('renderer_hud_window_prepare_best_effort_failed status=%s hwnd=%s reason=%s', window_status, window_hwnd, window_reason)
                 if wait_for_window:
                     if local_loading is not None and not seamless_recovery:
-                        local_loading.update(title='正在切换到 Renderer HUD' if cold_start_attach else '正在启动 Renderer HUD', message='正在等待 Codex 主窗口和调试端口准备完成...')
+                        local_loading.update(title='Переключение на HUD' if cold_start_attach else 'Запуск HUD', message='Жду главное окно Codex и готовность отладочного порта…')
                     window_ready, window_status, window_reason, window_hwnd = ports._wait_for_visible_codex_window(timeout_seconds=ports.DAEMON_RENDERER_WINDOW_READY_TIMEOUT_SECONDS)
                     if not window_ready:
                         if local_loading is not None:
@@ -605,11 +605,11 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                     initial_timeout = max(initial_timeout, 5.0)
                 if local_loading is not None and not seamless_recovery:
                     local_loading.update(
-                        title='正在切换到 Renderer HUD' if cold_start_attach else '正在启动 Renderer HUD',
+                        title='Переключение на HUD' if cold_start_attach else 'Запуск HUD',
                         message=(
-                            '正在等待 Codex 完成启动并准备 HUD 注入...'
+                            'Жду полной загрузки Codex и подготовки инжекции HUD…'
                             if cold_start_attach
-                            else '正在把 HUD 注入 Codex 界面，通常只需 1 到 3 秒...'
+                            else 'Вживляю HUD в интерфейс Codex, обычно 1–3 секунды…'
                         ),
                     )
                 renderer_startup_visible = False
@@ -618,17 +618,17 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                 # HUD payload is acknowledged; sending startup payloads here
                 # would otherwise consume the normal client retry gate.
                 if not cold_start_attach and not seamless_recovery:
-                    renderer_startup_visible = startup_feedback.update(step='第 1 步，共 4 步', detail='已连接 Codex，正在准备 HUD…', progress=18)
+                    renderer_startup_visible = startup_feedback.update(step='Шаг 1 из 4', detail='Подключились к Codex, готовлю HUD…', progress=18)
                 if renderer_startup_visible and local_loading is not None:
                     local_loading.close()
                     local_loading = None
                 initial_bootstrapped = False
                 if renderer_startup_visible:
-                    initial_bootstrapped = startup_feedback.bootstrap(step='第 1 步，共 4 步', detail='已连接 Codex，正在准备 HUD…', progress=18)
+                    initial_bootstrapped = startup_feedback.bootstrap(step='Шаг 1 из 4', detail='Подключились к Codex, готовлю HUD…', progress=18)
                 if renderer_startup_visible or initial_bootstrapped:
                     if getattr(client, 'enabled', False) is True:
                         time.sleep(ports.RENDERER_STARTUP_STEP_MIN_VISIBLE_SECONDS)
-                    startup_feedback.update(step='第 2 步，共 4 步', detail='正在建立安全的 HUD 通道…', progress=35)
+                    startup_feedback.update(step='Шаг 2 из 4', detail='Устанавливаю защищённый канал HUD…', progress=35)
                 initial_wait_kwargs: dict[str, object] = {'timeout_seconds': initial_timeout}
                 if retry_attach:
                     initial_wait_kwargs['retry_until_ready'] = True
@@ -717,8 +717,8 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                         show_notice = getattr(work_overlay, 'show_system_notice', None)
                         if callable(show_notice):
                             show_notice(
-                                title="Codex 界面无响应",
-                                message="HUD 已暂停注入，让 Codex 自行恢复；若长时间白屏，请手动重启 Codex。",
+                                title="Интерфейс Codex не отвечает",
+                                message="HUD приостановил инжекцию, чтобы Codex восстановился; при долгом белом экране перезапустите Codex вручную.",
                                 dismissible=True,
                             )
                     except Exception:

@@ -295,7 +295,7 @@ def stop_running_hud(path: Path | None = None) -> str:
         from .provider_exit import confirm_gateway_exit
 
         if not confirm_gateway_exit():
-            return "已取消退出 HUD；统一代理继续运行。"
+            return "Выход из HUD отменён; прокси продолжает работу."
     def cleanup() -> None:
         try:
             remove_renderer_hud_from_pages(port=_read_persisted_renderer_cdp_port())

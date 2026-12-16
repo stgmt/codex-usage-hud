@@ -11,7 +11,7 @@ from __future__ import annotations
 PROVIDER_ID = "codex_hud"
 
 
-def gateway_info(config_path=None) -> dict:
+def gateway_info(*args, **kwargs) -> dict:
     return {}
 
 
@@ -23,11 +23,12 @@ def validate_gateway_upstream(*args, **kwargs) -> None:
     return None
 
 
-def select_provider(provider: str = "", thread_id: str = "", copied_from: str = "") -> dict:
+def select_provider(*args, **kwargs) -> dict:
+    provider = args[0] if args else kwargs.get("provider", "")
     return {"providerId": provider, "gateway": False}
 
 
-def session_provider(thread_id: str = "") -> str:
+def session_provider(*args, **kwargs) -> str:
     return ""
 
 
@@ -39,8 +40,8 @@ def image_sessions(*args, **kwargs) -> dict:
     return {}
 
 
-def canonical_thread_id(value):
-    return value
+def canonical_thread_id(*args, **kwargs):
+    return args[0] if args else kwargs.get("thread_id", "")
 
 
 def prepare_exit(provider: str = "") -> dict:
