@@ -1459,6 +1459,32 @@ TEXT = r"""
           #${rootId} .codex-usage-hud-cache-pill:empty {
             display: none;
           }
+          /* Tokenplan fork: single composer pill, no wide panel chrome. */
+          #${rootId} [data-panel="request"] {
+            background: transparent !important;
+            width: auto !important;
+            min-width: 0 !important;
+          }
+          #${rootId} [data-panel="request"] .codex-usage-hud-collapsed {
+            background: transparent !important;
+            width: auto !important;
+            min-width: 0 !important;
+          }
+          #${rootId} [data-panel="request"] .codex-usage-hud-main {
+            background: #20242e;
+            border: 1px solid #343b4a;
+            border-radius: 999px;
+            padding: 5px 12px;
+            color: #e5e7eb;
+          }
+          #${rootId} [data-panel="request"] [data-composer-badge],
+          #${rootId} [data-panel="request"] [data-field="outputSpeed"] {
+            display: none !important;
+          }
+          #${rootId} .tokenplan-pill-dot { color: #f59e0b; }
+          #${rootId} .tokenplan-pill-label { color: #f5c86e; font-weight: 600; }
+          #${rootId} .tokenplan-pill-pct { color: #f3f4f6; font-weight: 700; }
+          #${rootId} .tokenplan-pill-pct-hot { color: #fb923c; font-weight: 700; }
           #${rootId} .codex-usage-hud-budget-rails {
             display: grid;
             gap: 7px;

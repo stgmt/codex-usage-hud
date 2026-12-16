@@ -2127,16 +2127,9 @@ TEXT = r"""
     const tp = payload?.tokenplan || {};
     if (tp && tp.available) {
       const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
-      const tpColor = (v) => (typeof v === "number" && v >= 85) ? "#fb923c" : "#f3f4f6";
-      const tpHtml = `<span style="color:#f59e0b">●</span> нед. <span style="color:${tpColor(tp.weekly?.usedPercent)};font-weight:700">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · мес. <span style="color:${tpColor(tp.monthly?.usedPercent)};font-weight:700">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
+      const tpCls = (v) => (typeof v === "number" && v >= 85) ? "tokenplan-pill-pct-hot" : "tokenplan-pill-pct";
+      const tpHtml = `<span class="tokenplan-pill-dot">●</span> <span class="tokenplan-pill-label">нед.</span> <span class="${tpCls(tp.weekly?.usedPercent)}">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · <span class="tokenplan-pill-label">мес.</span> <span class="${tpCls(tp.monthly?.usedPercent)}">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
       root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => { node.innerHTML = tpHtml; });
-      const tpMain = root.querySelector('[data-panel="request"] .codex-usage-hud-main');
-      if (tpMain) { tpMain.style.background = "#20242e"; tpMain.style.border = "1px solid #343b4a"; tpMain.style.borderRadius = "999px"; tpMain.style.padding = "5px 12px"; tpMain.style.color = "#e5e7eb"; }
-      const tpCollapsed = root.querySelector('[data-panel="request"] .codex-usage-hud-collapsed');
-      if (tpCollapsed) { tpCollapsed.style.setProperty("background", "transparent", "important"); tpCollapsed.style.setProperty("width", "auto", "important"); tpCollapsed.style.setProperty("min-width", "0", "important"); }
-      const tpPanel = root.querySelector('[data-panel="request"]');
-      if (tpPanel) { tpPanel.style.setProperty("width", "auto", "important"); tpPanel.style.setProperty("min-width", "0", "important"); tpPanel.style.setProperty("background", "transparent", "important"); }
-      root.querySelectorAll('[data-panel="request"] [data-composer-badge], [data-panel="request"] [data-field="outputSpeed"]').forEach((node) => { node.style.display = "none"; });
     }
     root.querySelectorAll('[data-field="topLine"], [data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
       node.classList.remove(warningClass);
@@ -2183,16 +2176,9 @@ TEXT = r"""
     const tp = payload?.tokenplan || {};
     if (tp && tp.available) {
       const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
-      const tpColor = (v) => (typeof v === "number" && v >= 85) ? "#fb923c" : "#f3f4f6";
-      const tpHtml = `<span style="color:#f59e0b">●</span> нед. <span style="color:${tpColor(tp.weekly?.usedPercent)};font-weight:700">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · мес. <span style="color:${tpColor(tp.monthly?.usedPercent)};font-weight:700">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
+      const tpCls = (v) => (typeof v === "number" && v >= 85) ? "tokenplan-pill-pct-hot" : "tokenplan-pill-pct";
+      const tpHtml = `<span class="tokenplan-pill-dot">●</span> <span class="tokenplan-pill-label">нед.</span> <span class="${tpCls(tp.weekly?.usedPercent)}">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · <span class="tokenplan-pill-label">мес.</span> <span class="${tpCls(tp.monthly?.usedPercent)}">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
       root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => { node.innerHTML = tpHtml; });
-      const tpMain = root.querySelector('[data-panel="request"] .codex-usage-hud-main');
-      if (tpMain) { tpMain.style.background = "#20242e"; tpMain.style.border = "1px solid #343b4a"; tpMain.style.borderRadius = "999px"; tpMain.style.padding = "5px 12px"; tpMain.style.color = "#e5e7eb"; }
-      const tpCollapsed = root.querySelector('[data-panel="request"] .codex-usage-hud-collapsed');
-      if (tpCollapsed) { tpCollapsed.style.setProperty("background", "transparent", "important"); tpCollapsed.style.setProperty("width", "auto", "important"); tpCollapsed.style.setProperty("min-width", "0", "important"); }
-      const tpPanel = root.querySelector('[data-panel="request"]');
-      if (tpPanel) { tpPanel.style.setProperty("width", "auto", "important"); tpPanel.style.setProperty("min-width", "0", "important"); tpPanel.style.setProperty("background", "transparent", "important"); }
-      root.querySelectorAll('[data-panel="request"] [data-composer-badge], [data-panel="request"] [data-field="outputSpeed"]').forEach((node) => { node.style.display = "none"; });
     }
     root.querySelectorAll('[data-field="topLine"], [data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
       node.classList.remove(warningClass);
