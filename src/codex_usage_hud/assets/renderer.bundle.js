@@ -4764,6 +4764,10 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => { node.innerHTML = tpHtml; });
       const tpMain = root.querySelector('[data-panel="request"] .codex-usage-hud-main');
       if (tpMain) { tpMain.style.background = "#20242e"; tpMain.style.border = "1px solid #343b4a"; tpMain.style.borderRadius = "999px"; tpMain.style.padding = "5px 12px"; tpMain.style.color = "#e5e7eb"; }
+      const tpCollapsed = root.querySelector('[data-panel="request"] .codex-usage-hud-collapsed');
+      if (tpCollapsed) { tpCollapsed.style.setProperty("background", "transparent", "important"); tpCollapsed.style.setProperty("width", "auto", "important"); tpCollapsed.style.setProperty("min-width", "0", "important"); }
+      const tpPanel = root.querySelector('[data-panel="request"]');
+      if (tpPanel) { tpPanel.style.setProperty("width", "auto", "important"); tpPanel.style.setProperty("min-width", "0", "important"); tpPanel.style.setProperty("background", "transparent", "important"); }
       root.querySelectorAll('[data-panel="request"] [data-composer-badge], [data-panel="request"] [data-field="outputSpeed"]').forEach((node) => { node.style.display = "none"; });
     }
     root.querySelectorAll('[data-field="topLine"], [data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
@@ -4816,6 +4820,10 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => { node.innerHTML = tpHtml; });
       const tpMain = root.querySelector('[data-panel="request"] .codex-usage-hud-main');
       if (tpMain) { tpMain.style.background = "#20242e"; tpMain.style.border = "1px solid #343b4a"; tpMain.style.borderRadius = "999px"; tpMain.style.padding = "5px 12px"; tpMain.style.color = "#e5e7eb"; }
+      const tpCollapsed = root.querySelector('[data-panel="request"] .codex-usage-hud-collapsed');
+      if (tpCollapsed) { tpCollapsed.style.setProperty("background", "transparent", "important"); tpCollapsed.style.setProperty("width", "auto", "important"); tpCollapsed.style.setProperty("min-width", "0", "important"); }
+      const tpPanel = root.querySelector('[data-panel="request"]');
+      if (tpPanel) { tpPanel.style.setProperty("width", "auto", "important"); tpPanel.style.setProperty("min-width", "0", "important"); tpPanel.style.setProperty("background", "transparent", "important"); }
       root.querySelectorAll('[data-panel="request"] [data-composer-badge], [data-panel="request"] [data-field="outputSpeed"]').forEach((node) => { node.style.display = "none"; });
     }
     root.querySelectorAll('[data-field="topLine"], [data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
@@ -31490,6 +31498,17 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
         data.request = request;
         data.__footerGapV2 = true;
         data.__footerGapV3 = true;
+        ctx.storage.write(localStorage, storageKey, JSON.stringify(data));
+      }
+      if (data && typeof data === "object" && !data.__tokenplanPillV1) {
+        // Tokenplan fork: drop upstream manual geometry/expanded state once so
+        // the composer pill auto-fits its content instead of inheriting a
+        // wide dragged panel from the upstream HUD era.
+        const request = { ...(data.request || {}) };
+        ["x", "y", "width", "xRatio", "yOffset", "bottomOffset", "widthRatio", "anchorSource", "manual", "collapsedHeight", "expandedHeight"].forEach((key) => delete request[key]);
+        request.expanded = false;
+        data.request = request;
+        data.__tokenplanPillV1 = true;
         ctx.storage.write(localStorage, storageKey, JSON.stringify(data));
       }
       return data && typeof data === "object" ? data : {};

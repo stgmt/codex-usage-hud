@@ -141,6 +141,17 @@ TEXT = r"""
         data.__footerGapV3 = true;
         ctx.storage.write(localStorage, storageKey, JSON.stringify(data));
       }
+      if (data && typeof data === "object" && !data.__tokenplanPillV1) {
+        // Tokenplan fork: drop upstream manual geometry/expanded state once so
+        // the composer pill auto-fits its content instead of inheriting a
+        // wide dragged panel from the upstream HUD era.
+        const request = { ...(data.request || {}) };
+        ["x", "y", "width", "xRatio", "yOffset", "bottomOffset", "widthRatio", "anchorSource", "manual", "collapsedHeight", "expandedHeight"].forEach((key) => delete request[key]);
+        request.expanded = false;
+        data.request = request;
+        data.__tokenplanPillV1 = true;
+        ctx.storage.write(localStorage, storageKey, JSON.stringify(data));
+      }
       return data && typeof data === "object" ? data : {};
     } catch (_) {
       return {};
