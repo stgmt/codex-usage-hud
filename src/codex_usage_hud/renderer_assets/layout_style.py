@@ -1472,10 +1472,18 @@ TEXT = r"""
           #${rootId} [data-panel="request"] {
             background: transparent !important;
             min-width: 0 !important;
+            backdrop-filter: none;
+          }
+          #${rootId} [data-panel="request"][data-expanded="true"] {
+            overflow: visible;
+          }
+          #${rootId} [data-panel="request"] .codex-usage-hud-expanded-shell {
+            --card-width: min(296px, 100vw - 16px);
+            width: var(--card-width);
+            left: min(0px, 100vw - 8px - var(--tokenplan-slot-left, 0px) - var(--card-width));
           }
           #${rootId} [data-panel="request"][data-expanded="false"] {
             container: tokenplan-slot / inline-size;
-            backdrop-filter: none;
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-collapsed {
             background: transparent !important;

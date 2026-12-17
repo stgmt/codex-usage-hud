@@ -106,7 +106,7 @@ def tokenplan_snapshot() -> dict[str, Any]:
         if path.read_bytes() != source:
             return _error("Tokenplan: вход изменился")
     except FileNotFoundError:
-        value = _error("Нет входа Tokenplan: выполните install плагина")
+        value = _error("Нет входа в Tokenplan. Запустите установщик и подтвердите вход в браузере.")
     except urllib.error.HTTPError as error:
         error.close()
         if error.code == 401:

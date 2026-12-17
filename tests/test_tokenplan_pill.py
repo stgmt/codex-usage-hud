@@ -80,6 +80,35 @@ def test_pill_fits_native_model_gap_when_sidebar_opens():
         browser.close()
 
 
+def test_subscription_card_grows_outside_slot_without_moving_collapsed_pill():
+    # РИСК: размеры из гостя, без остальной страницы Codex.
+    from codex_usage_hud.renderer_assets.layout_markup import TEXT
+    script = read_renderer_template()
+    start = script.index('/* Tokenplan fork: single composer pill')
+    css = script[start:script.index('#${rootId} .codex-usage-hud-budget-rails', start)]
+    geometry = script[script.index('function applyRect('):script.index('function applyRuntimeErrorsPanelState(')]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        page = browser.new_page(viewport={'width': 840, 'height': 600})
+        page.set_content('<div class="composer-footer"></div><main id="hud"></main>')
+        page.add_style_tag(content='''[data-panel]{position:fixed;overflow:hidden}
+            .codex-usage-hud-expanded-shell{position:relative;width:100%;box-sizing:border-box;padding:5px 8px}
+            [data-expanded=true] .codex-usage-hud-collapsed{display:none}''' + css.replace('${rootId}', 'hud'))
+        page.add_script_tag(content=TEXT + geometry + '''
+          const PANEL = {request:{className:'request'}}, composerBadgeEnabled=false, px=n=>n+'px';
+          document.querySelector('main').innerHTML=panelMarkup('request','','Tokenplan');
+        ''')
+        panel = page.locator('[data-panel=request]')
+        for left in (403, 680):
+            panel.evaluate('(p,x)=>{p.dataset.expanded="true";applyRect(p,x,398,144,176)}', left)
+            card = panel.locator('.codex-usage-hud-expanded-shell').bounding_box()
+            assert card['width'] >= 280 and 8 <= card['x'] <= 832 - card['width']
+            assert panel.evaluate('p=>getComputedStyle(p).overflow') == 'visible'
+            panel.evaluate('p=>p.dataset.expanded="false"')
+            assert panel.bounding_box()['width'] == 144 and panel.bounding_box()['x'] == left
+        browser.close()
+
+
 def test_keyboard_toggle_returns_focus_to_tokenplan():
     # РИСК: используем разметку и обработчики поставки без геометрии и хранилища Codex.
     from codex_usage_hud.renderer_assets.layout_markup import TEXT
