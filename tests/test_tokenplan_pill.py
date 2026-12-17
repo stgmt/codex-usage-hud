@@ -54,7 +54,7 @@ def test_pill_is_borderless_centered_and_clear_of_footer_neighbours():
         panel = page.locator('#panel')
         left = page.locator('#left').bounding_box()
         model = page.locator('#model').bounding_box()
-        for width in (320, 240, 200, 144):
+        for width in (320, 240, 200, 144, 120):
             panel.evaluate('(n,w) => {n.style.width=w+"px";n.style.left=(828-w)+"px"}', width)
             box, pbox = main.bounding_box(), panel.bounding_box()
             assert abs((box['x']+box['width']/2) - (pbox['x']+pbox['width']/2)) <= 3, (width, box, pbox)
@@ -64,7 +64,9 @@ def test_pill_is_borderless_centered_and_clear_of_footer_neighbours():
             assert style[0] in ('rgba(0, 0, 0, 0)', 'transparent') and style[1] == '0px', (width, style)
             text = main.inner_text()
             if width >= 240:
-                assert 'нед.' in text and 'мес.' in text
+                assert 'Tokenplan' in text and 'нед.' in text and 'мес.' in text
+            elif width >= 170:
+                assert 'Tokenplan' in text and '99.9%' in text and 'нед.' not in text
             else:
                 assert '99.9%' in text and 'нед.' not in text
         browser.close()

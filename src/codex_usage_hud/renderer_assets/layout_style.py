@@ -1497,7 +1497,8 @@ TEXT = r"""
             padding: 0;
           }
           #${rootId} .tokenplan-full,
-          #${rootId} .tokenplan-short { display: none; }
+          #${rootId} .tokenplan-short,
+          #${rootId} .tokenplan-mini { display: none; }
           @container tokenplan-slot (width < 240px) {
             #${rootId} .codex-usage-hud-collapsed .codex-usage-hud-main {
               padding-inline: 4px !important;
@@ -1505,6 +1506,10 @@ TEXT = r"""
             }
             #${rootId} .tokenplan-full { display: none !important; }
             #${rootId} .tokenplan-short { display: inline-flex !important; align-items: center; gap: 4px; }
+          }
+          @container tokenplan-slot (width < 170px) {
+            #${rootId} .tokenplan-short { display: none !important; }
+            #${rootId} .tokenplan-mini { display: inline-flex !important; align-items: center; gap: 4px; }
           }
           #${rootId} [data-panel="request"],
           #${rootId} [data-panel="request"] .codex-usage-hud-collapsed {
@@ -1547,6 +1552,7 @@ TEXT = r"""
             display: none !important;
           }
           #${rootId} .tokenplan-pill-dot { color: #f59e0b; font-size: 8px; line-height: 1; }
+          #${rootId} .tokenplan-pill-name { font-weight: 600; opacity: .85; }
           #${rootId} .tokenplan-pill-label,
           #${rootId} .tokenplan-pill-short-label { opacity: .55; font-weight: 400; }
           #${rootId} .tokenplan-pill-sep { opacity: .4; }
