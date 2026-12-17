@@ -20,6 +20,31 @@ def test_native_switch_does_not_replace_subscription_with_session_status() -> No
     assert 'tokenplanPlan' not in ACTIVE
 
 
+def test_preview_never_replays_previous_subscription_or_login_state() -> None:
+    cache = ACTIVE[ACTIVE.index('      function activeSessionPayloadCache('):
+                   ACTIVE.index('      function activeSessionComposerTarget(')]
+    # РИСК: проверяем передачу состояния до рендера, без запуска Desktop.
+    run_js(r'''
+const assert = require('node:assert/strict');
+const activeSessionPayloadCacheName = 'cache', activeSessionSelectionSeqName = 'seq';
+const normalize = value => String(value || '').trim();
+let preview, account;
+const ctx = {state: {payload: () => ({tokenplan:account})}};
+const window = {__codexUsageHudUpdate: value => {preview=value}};
+''' + cache + r'''
+const ref = {sessionId:'a'};
+const original = {available:true,weekly:{usedPercent:10}};
+cacheActiveSessionPayload({...ref,requestStatus:'confirmed',tokenplan:original});
+for (account of [{available:true,weekly:{usedPercent:20}}, {available:false,error:'401'}, undefined]) {
+  assert.equal(applyCachedActiveSessionPayload(ref),true);
+  assert.deepEqual(preview.tokenplan,account);
+  assert.deepEqual(preview.payloadDomains.sessionSwitch.tokenplan,account);
+  assert.equal(preview.sessionId,'a');
+}
+assert.ok(!('tokenplan' in window.cache.get('a')));
+''')
+
+
 def test_native_switch_waits_for_commit_and_accepts_canonical_promotion() -> None:
     clear = ACTIVE[ACTIVE.index("      function clearActiveSessionSendFollowup()"):
                    ACTIVE.index("      function activeSessionPayloadCache(")]

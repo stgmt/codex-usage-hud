@@ -30911,6 +30911,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
         const cache = activeSessionPayloadCache();
         const cached = { ...payload, cachedPreview: false };
         delete cached.payloadDomains;
+        delete cached.tokenplan;
         for (const key of keys) cache.set(key, cached);
         while (cache.size > 48) cache.delete(cache.keys().next().value);
       }
@@ -30921,6 +30922,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
         if (!cached || typeof window.__codexUsageHudUpdate !== "function") return false;
         const domain = {
           ...cached,
+          tokenplan: ctx.state.payload()?.tokenplan,
           selectionSeq: Math.max(1, Number(window[activeSessionSelectionSeqName] || 1)),
           selectionObservedAt: Number(observedAt || 0) || Date.now(),
           followState: "cached",
