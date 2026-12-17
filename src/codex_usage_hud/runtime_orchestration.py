@@ -171,7 +171,7 @@ def _wait_for_renderer_restart_ready(
 
 
 def _restart_codex_for_renderer(*, source: str = "user") -> bool:
-    if sys.platform.startswith("win") and not _stop_codex_processes():
+    if sys.platform.startswith("win") and not _stop_codex_processes(timeout_seconds=120.0):
         return False
     if sys.platform == "darwin" and not _stop_macos_codex_app():
         return False
