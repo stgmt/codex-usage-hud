@@ -4745,16 +4745,24 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
   }
   function renderTokenplanPill(root, payload) {
     const tp = payload?.tokenplan || {};
+    let full, short;
     if (tp.available && Number.isFinite(tp.weekly?.usedPercent) && Number.isFinite(tp.monthly?.usedPercent)) {
       const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
       const tpCls = (v) => (typeof v === "number" && v >= 85) ? "tokenplan-pill-pct-hot" : "tokenplan-pill-pct";
       const tpHtml = `<span class="tokenplan-pill-dot">●</span> <span class="tokenplan-pill-label">нед.</span> <span class="${tpCls(tp.weekly?.usedPercent)}">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · <span class="tokenplan-pill-label">мес.</span> <span class="${tpCls(tp.monthly?.usedPercent)}">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
-      root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => { node.innerHTML = tpHtml; });
+      full = tpHtml;
+      const compactPct = v => `<span class="${tpCls(v)}">${tpFmtPct(v)}%</span>`;
+      short = `Н ${compactPct(tp.weekly.usedPercent)} · М ${compactPct(tp.monthly.usedPercent)}`;
     } else {
-      const message = tp.error?.includes("401") || tp.error?.includes("Нет входа") ? "Tokenplan · нужен вход" : "Tokenplan · нет данных";
-      setText(root, "requestLine", message);
-      setText(root, "requestLineExpanded", message);
+      short = tp.error?.includes("401") || tp.error?.includes("Нет входа") ? "нужен вход" : "нет данных";
+      full = `Tokenplan · ${short}`;
     }
+    root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
+      node.innerHTML = `<span class="tokenplan-full">${full}</span><span class="tokenplan-short">${short}</span>`;
+      const label = node.firstElementChild.textContent.replace(/^● /, 'Tokenplan · ');
+      node.title = label;
+      node.closest('button')?.setAttribute('aria-label', label);
+    });
   }
   function applyCurrentSessionPayload(root, payload) {
     setText(root, "topLine", "Tokenplan");
@@ -16563,10 +16571,8 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       }
 
       function codexDesktopApplicationMenu() {
-        return Array.from(document.querySelectorAll('[role="menubar"]')).find((node) => (
-          !node.closest?.(`#${rootId}`)
-          && node.querySelector?.('button[id^="application-menu-trigger-"], [role="menuitem"][aria-haspopup="menu"]')
-        )) || null;
+        // Tokenplan owns only the composer pill, including after a payload refresh.
+        return null;
       }
 
       function ensureCodexCliQuickLaunchMenuStyle() {
@@ -18871,7 +18877,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       }
 
     function install() {
-      installCodexCliQuickLaunchMenu();
+      // Do not register upstream provider-switch listeners on native chat input.
       return true;
     }
 
@@ -20278,7 +20284,10 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) minmax(90px, 150px) 22px;
           }
           #${rootId} .${requestClass} .codex-usage-hud-panel-header {
-            grid-template-columns: auto minmax(0, 1fr) auto;
+            width: 100%;
+            border: none;
+            color: #e5e7eb;
+            grid-template-columns: minmax(0, 1fr) auto;
             background: #151d27;
             margin-top: 4px;
             margin-bottom: 0;
@@ -20657,15 +20666,35 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             display: none;
           }
           /* Tokenplan fork: single composer pill, no wide panel chrome. */
+          /* Codex keeps the chat mounted under a hidden ancestor in settings. */
+          body:not(:has(:is(.ProseMirror[contenteditable="true"], .composer-footer, [class*="ComposerLayoutRoot"]):not(
+            [hidden], [hidden] *, [style*="display: none"], [style*="display: none"] *, [style*="display:none"], [style*="display:none"] *
+          ))) #${rootId} [data-panel="request"] {
+            display: none !important;
+          }
           #${rootId} [data-panel="request"] {
             background: transparent !important;
-            width: auto !important;
             min-width: 0 !important;
+          }
+          #${rootId} [data-panel="request"][data-expanded="false"] {
+            container: tokenplan-slot / inline-size;
+            backdrop-filter: none;
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-collapsed {
             background: transparent !important;
-            width: auto !important;
+            width: fit-content !important;
+            max-width: 100%;
+            grid-template-columns: minmax(0, 1fr) !important;
             min-width: 0 !important;
+          }
+          #${rootId} .tokenplan-short { display: none; }
+          @container tokenplan-slot (width < 240px) {
+            #${rootId} .codex-usage-hud-collapsed .codex-usage-hud-main {
+              padding-inline: 5px !important;
+              min-width: 0;
+            }
+            #${rootId} .tokenplan-full { display: none; }
+            #${rootId} .tokenplan-short { display: inline !important; font: 600 11px system-ui; }
           }
           #${rootId} [data-panel="request"],
           #${rootId} [data-panel="request"] .codex-usage-hud-collapsed {
@@ -27144,9 +27173,9 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       function requestExpandedMarkup() {
         return `
           <div class="codex-usage-hud-expanded-shell">
-            <div class="codex-usage-hud-panel-header" data-action="toggle">
-              <div class="codex-usage-hud-title" data-action="toggle">Tokenplan usage</div>
-            </div>
+            <button type="button" class="codex-usage-hud-panel-header" data-action="toggle" aria-label="Свернуть Tokenplan">
+              <span class="codex-usage-hud-title">Tokenplan</span><span aria-hidden="true">⌄</span>
+            </button>
             <div class="codex-usage-hud-top-body">
               <section class="codex-usage-hud-top-card">
                 <div class="codex-usage-hud-card-head">
@@ -30855,16 +30884,6 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
         window[activeSessionSettledTimerName] = 0;
       }
 
-      function showActiveSessionFollowFeedback(reason = "reading-session-data") {
-        const root = document.getElementById(rootId);
-        if (!root) return;
-        const message = reason === "renderer-channel-unavailable"
-          ? "会话切换暂停：renderer 事件通道不可用"
-          : "会话切换中：正在读取会话数据";
-        setText(root, "requestLine", message);
-        setText(root, "requestLineExpanded", message);
-      }
-
       function activeSessionPayloadCache() {
         const existing = window[activeSessionPayloadCacheName];
         if (existing instanceof Map) return existing;
@@ -31164,11 +31183,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
               const pendingSession = !!ref.pendingSession;
               const newSession = !pendingSession && !ref.sessionId && activeSessionTitleIsNewSession(ref.title);
               const observedAt = Date.now();
-              showActiveSessionFollowFeedback(
-                ctx.bindings.available(activeSessionBindingName)
-                  ? "reading-session-data"
-                  : "renderer-channel-unavailable"
-              );
+              // The subscription belongs to the account, not the selected chat.
               postActiveSession("click", {
                 sessionId: (newSession || pendingSession) ? "" : (ref.sessionId || ""),
                 rendererSessionId: ref.rendererSessionId || ref.rawSessionId || "",
@@ -31307,7 +31322,6 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       postActiveSession,
       scheduleActiveSessionReport,
       clearActiveSessionSendFollowup,
-      showActiveSessionFollowFeedback,
       activeSessionPayloadCache,
       activeSessionPayloadKeys,
       cacheActiveSessionPayload,
@@ -31353,7 +31367,6 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     postActiveSession,
     scheduleActiveSessionReport,
     clearActiveSessionSendFollowup,
-    showActiveSessionFollowFeedback,
     activeSessionPayloadCache,
     activeSessionPayloadKeys,
     cacheActiveSessionPayload,
@@ -31944,6 +31957,13 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           else if (sessionTransfer) closeSessionTransferDialog();
           else if (confirm) closeSettingsConfirm();
           else closeSettingsModal();
+          return;
+        }
+        const header = event.target?.closest?.('[data-panel="request"][data-expanded="true"] .codex-usage-hud-panel-header');
+        if (header && root.contains(header)) {
+          event.preventDefault();
+          event.stopPropagation();
+          header.click();
           return;
         }
       }
@@ -33113,6 +33133,9 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       // again) would recalculate width/position mid-session and resurrect
       // pre-switch manual state.
       applyPanelToggleGeometry(name);
+      if (name === 'request' && event.detail === 0) {
+        panel.querySelector(expanded ? '.codex-usage-hud-panel-header' : '.codex-usage-hud-main')?.focus({preventScroll:true});
+      }
       scheduleLayoutReport(expanded ? "toggle-expand" : "toggle-collapse", name);
     });
     rootScope.listen(root, "pointerdown", (event) => {

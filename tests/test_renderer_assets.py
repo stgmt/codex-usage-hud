@@ -117,10 +117,15 @@ def test_renderer_kernel_manifest_and_shared_contract_are_explicit() -> None:
     assert 'ctx.domains.register(\n    "active_session",' in script
 
 
-def test_request_hud_renders_live_speed_in_collapsed_and_expanded_views() -> None:
+def test_tokenplan_hides_speed_and_reserves_expanded_view_for_subscription() -> None:
     script = renderer_script._RENDERER_HUD_SCRIPT_TEMPLATE
 
-    assert LAYOUT_MARKUP.count('data-field="outputSpeed" hidden') == 2
+    collapsed, expanded = LAYOUT_MARKUP.split('function requestExpandedMarkup()', 1)
+    assert collapsed.count('data-field="outputSpeed" hidden') == 1
+    assert 'outputSpeed' not in expanded
+    for field in ('tokenplanPlan', 'tokenplanWeek', 'tokenplanMonth', 'tokenplanPeriod', 'tokenplanError'):
+        assert expanded.count(f'data-field="{field}"') == 1
+    assert '[data-panel="request"] [data-field="outputSpeed"] {\n            display: none !important;' in LAYOUT_STYLE
     assert 'data-notification-visible="false"' in LAYOUT_MARKUP
     assert "function renderOutputSpeed(root, payload)" in script
     assert '["running", "confirmed"].includes(payload?.requestStatus) && mode === "estimated"' in script
@@ -140,7 +145,9 @@ def test_request_hud_renders_live_speed_in_collapsed_and_expanded_views() -> Non
 def test_output_speed_includes_compact_accessible_vehicle_icons() -> None:
     script = renderer_script._RENDERER_HUD_SCRIPT_TEMPLATE
 
-    assert LAYOUT_MARKUP.count('data-field="outputSpeedIcon" role="img"') == 2
+    collapsed, expanded = LAYOUT_MARKUP.split('function requestExpandedMarkup()', 1)
+    assert collapsed.count('data-field="outputSpeedIcon" role="img"') == 1
+    assert 'outputSpeedIcon' not in expanded
     assert "const speedTitleRedline = 2000;" in script
     # Check the shared data, independently of JSON whitespace or stale tiers.
     declaration = script.split("const speedTitleSteps = ", 1)[1].split(";", 1)[0]
@@ -554,7 +561,8 @@ def test_codex_cli_quick_launch_menu_is_idempotent_and_provider_scoped() -> None
     assert 'data-provider-quick-launch="true"' in SETTINGS_SHELL
     assert 'data-codex-usage-hud-cli-menu-toggle="true"' in SETTINGS_SHELL
     assert 'data-codex-usage-hud-cli-provider="true"' in SETTINGS_SHELL
-    assert 'role="menubar"' in SETTINGS_SHELL
+    assert 'role="menubar"' not in SETTINGS_SHELL
+    assert 'installCodexCliQuickLaunchMenu();' not in SETTINGS_SHELL
     assert "function syncCodexCliQuickLaunchMenu()" in SETTINGS_SHELL
     assert "function openCodexCliFromApplicationMenu(provider)" in SETTINGS_SHELL
     assert "openCodexCliQuickLaunch(normalizedProvider);" in SETTINGS_SHELL

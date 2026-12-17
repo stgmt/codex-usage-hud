@@ -1081,7 +1081,10 @@ TEXT = r"""
             grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) minmax(90px, 150px) 22px;
           }
           #${rootId} .${requestClass} .codex-usage-hud-panel-header {
-            grid-template-columns: auto minmax(0, 1fr) auto;
+            width: 100%;
+            border: none;
+            color: #e5e7eb;
+            grid-template-columns: minmax(0, 1fr) auto;
             background: #151d27;
             margin-top: 4px;
             margin-bottom: 0;
@@ -1460,15 +1463,35 @@ TEXT = r"""
             display: none;
           }
           /* Tokenplan fork: single composer pill, no wide panel chrome. */
+          /* Codex keeps the chat mounted under a hidden ancestor in settings. */
+          body:not(:has(:is(.ProseMirror[contenteditable="true"], .composer-footer, [class*="ComposerLayoutRoot"]):not(
+            [hidden], [hidden] *, [style*="display: none"], [style*="display: none"] *, [style*="display:none"], [style*="display:none"] *
+          ))) #${rootId} [data-panel="request"] {
+            display: none !important;
+          }
           #${rootId} [data-panel="request"] {
             background: transparent !important;
-            width: auto !important;
             min-width: 0 !important;
+          }
+          #${rootId} [data-panel="request"][data-expanded="false"] {
+            container: tokenplan-slot / inline-size;
+            backdrop-filter: none;
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-collapsed {
             background: transparent !important;
-            width: auto !important;
+            width: fit-content !important;
+            max-width: 100%;
+            grid-template-columns: minmax(0, 1fr) !important;
             min-width: 0 !important;
+          }
+          #${rootId} .tokenplan-short { display: none; }
+          @container tokenplan-slot (width < 240px) {
+            #${rootId} .codex-usage-hud-collapsed .codex-usage-hud-main {
+              padding-inline: 5px !important;
+              min-width: 0;
+            }
+            #${rootId} .tokenplan-full { display: none; }
+            #${rootId} .tokenplan-short { display: inline !important; font: 600 11px system-ui; }
           }
           #${rootId} [data-panel="request"],
           #${rootId} [data-panel="request"] .codex-usage-hud-collapsed {

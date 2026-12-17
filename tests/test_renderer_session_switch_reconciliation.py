@@ -14,9 +14,15 @@ def run_js(script: str) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_native_switch_does_not_replace_subscription_with_session_status() -> None:
+    assert 'postActiveSession("click", {' in ACTIVE
+    assert 'requestLine' not in ACTIVE
+    assert 'tokenplanPlan' not in ACTIVE
+
+
 def test_native_switch_waits_for_commit_and_accepts_canonical_promotion() -> None:
     clear = ACTIVE[ACTIVE.index("      function clearActiveSessionSendFollowup()"):
-                   ACTIVE.index("      function showActiveSessionFollowFeedback(")]
+                   ACTIVE.index("      function activeSessionPayloadCache(")]
     follow = ACTIVE[ACTIVE.index("      function scheduleActiveSessionSendFollowup("):
                     ACTIVE.index("      function activeSessionComposerSubmitButton(")]
     run_js(r'''

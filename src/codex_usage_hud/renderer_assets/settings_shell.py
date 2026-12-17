@@ -7509,10 +7509,8 @@ _TEXT_SUFFIX = r"""      // 状态栏是否正在展示一条「粘性错误」�
       }
 
       function codexDesktopApplicationMenu() {
-        return Array.from(document.querySelectorAll('[role="menubar"]')).find((node) => (
-          !node.closest?.(`#${rootId}`)
-          && node.querySelector?.('button[id^="application-menu-trigger-"], [role="menuitem"][aria-haspopup="menu"]')
-        )) || null;
+        // Tokenplan owns only the composer pill, including after a payload refresh.
+        return null;
       }
 
       function ensureCodexCliQuickLaunchMenuStyle() {
@@ -9817,7 +9815,7 @@ _TEXT_SUFFIX = r"""      // 状态栏是否正在展示一条「粘性错误」�
       }
 
     function install() {
-      installCodexCliQuickLaunchMenu();
+      // Do not register upstream provider-switch listeners on native chat input.
       return true;
     }
 
