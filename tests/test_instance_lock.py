@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -93,6 +95,21 @@ def test_process_helpers_refuse_invalid_or_current_pid() -> None:
     assert not process_exists(0)
     assert not terminate_process(0)
     assert not terminate_process(os.getpid())
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows packaged HUD')
+def test_frozen_stop_refuses_recycled_pid_from_another_executable(monkeypatch, tmp_path):
+    with subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read()'], stdin=subprocess.PIPE) as child:
+        try:
+            monkeypatch.setattr(sys, 'frozen', True, raising=False)
+            monkeypatch.setattr(sys, 'executable', str(tmp_path / 'codex-hud.exe'))
+            assert not terminate_process(child.pid)
+            assert child.poll() is None
+            monkeypatch.setattr(sys, 'executable', child.args[0])
+            assert terminate_process(child.pid)
+            assert child.wait(timeout=5) == 0
+        finally:
+            child.stdin.close()
 
 
 def test_stop_recorded_instance_runs_cleanup_before_removing_invalid_lock(

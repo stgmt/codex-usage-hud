@@ -2116,7 +2116,8 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
 
   function renderTopProgress(root, payload) {
     const tp = payload?.tokenplan || {};
-    if (tp && tp.available) {
+    const setField = (name, value) => { root.querySelectorAll(`[data-field="${name}"]`).forEach((el) => { el.textContent = value; }); };
+    if (tp.available && Number.isFinite(tp.weekly?.usedPercent) && Number.isFinite(tp.monthly?.usedPercent)) {
       const fmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
       const fmtDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[3]}.${m[2]}` : ""; };
       const wUsed = fmtPct(tp.weekly?.usedPercent);
@@ -2130,7 +2131,6 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       }
       const tpMain = root.querySelector(`.${topClass} .codex-usage-hud-main`);
       if (tpMain) tpMain.dataset.progress = "true";
-      const setField = (name, value) => { root.querySelectorAll(`[data-field="${name}"]`).forEach((el) => { el.textContent = value; }); };
       setField("tokenplanPlan", tp.plan ? `План: ${tp.plan}` : "Tokenplan");
       setField("tokenplanWeek", `Неделя: ${wUsed}% месячного лимита (потолок ${wCap}%)${tp.weekly?.resetsAt ? ` · сброс ${fmtDate(tp.weekly.resetsAt)}` : ""}`);
       setField("tokenplanMonth", `Месяц: ${mUsed}%${tp.monthly?.resetsAt ? ` · сброс ${fmtDate(tp.monthly.resetsAt)}` : ""}`);
@@ -2139,16 +2139,8 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       ctx.lifecycle.frame("budget", () => refresh(root));
       return;
     }
-    const progress = payload?.topProgress || {};
-    const themeTokens = payload?.theme?.tokens || {};
-    const main = root.querySelector(`.${topClass} .codex-usage-hud-main`);
-    const collapsed = root.querySelector('[data-field="topCollapsedProgress"]');
-    const hasCollapsed = renderProgressList(collapsed, progress.collapsed || [], themeTokens);
-    if (main) main.dataset.progress = hasCollapsed ? "true" : "false";
-    renderProgressList(root.querySelector('[data-field="topCacheProgress"]'), progress.cache ? [progress.cache] : [], themeTokens);
-    renderProgressList(root.querySelector('[data-field="topBudgetProgress"]'), progress.budget || [], themeTokens);
-    // The three lists share one coalesced budget frame. Refresh the entire
-    // domain last, so the collapsed strip cannot lose its callback to a list.
+    for (const name of ["tokenplanPlan", "tokenplanWeek", "tokenplanMonth", "tokenplanPeriod", "topCollapsedProgress", "topCacheProgress", "topBudgetProgress"]) setField(name, "");
+    setField("tokenplanError", tp.error || "Tokenplan: данные недоступны");
     ctx.lifecycle.frame("budget", () => refresh(root));
   }
 
@@ -4751,18 +4743,23 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     configureCopy(root, "topCurrentTask", details.currentTask || "", `点击复制当前需求\n${details.currentTask || ""}`, "task");
     configureCopy(root, "topExecuting", details.executing || "", `点击复制${details.executingLabel || "当前活动"}\n${details.executing || ""}`, "executing");
   }
-  function applyCurrentSessionPayload(root, payload) {
-    setText(root, "topLine", payload?.topLine || "codex-usage-hud 等待数据");
-    setText(root, "requestLine", payload?.requestLine || "本次请求 等待");
-    setText(root, "requestLineExpanded", payload?.requestLine || "最近模型请求轮次");
-    renderOutputSpeed(root, payload || {});
+  function renderTokenplanPill(root, payload) {
     const tp = payload?.tokenplan || {};
-    if (tp && tp.available) {
+    if (tp.available && Number.isFinite(tp.weekly?.usedPercent) && Number.isFinite(tp.monthly?.usedPercent)) {
       const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
       const tpCls = (v) => (typeof v === "number" && v >= 85) ? "tokenplan-pill-pct-hot" : "tokenplan-pill-pct";
       const tpHtml = `<span class="tokenplan-pill-dot">●</span> <span class="tokenplan-pill-label">нед.</span> <span class="${tpCls(tp.weekly?.usedPercent)}">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · <span class="tokenplan-pill-label">мес.</span> <span class="${tpCls(tp.monthly?.usedPercent)}">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
       root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => { node.innerHTML = tpHtml; });
+    } else {
+      const message = tp.error?.includes("401") || tp.error?.includes("Нет входа") ? "Tokenplan · нужен вход" : "Tokenplan · нет данных";
+      setText(root, "requestLine", message);
+      setText(root, "requestLineExpanded", message);
     }
+  }
+  function applyCurrentSessionPayload(root, payload) {
+    setText(root, "topLine", "Tokenplan");
+    renderOutputSpeed(root, payload || {});
+    renderTokenplanPill(root, payload);
     root.querySelectorAll('[data-field="topLine"], [data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
       node.classList.remove(warningClass);
     });
@@ -4801,17 +4798,10 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
   }
 
   function applySessionSwitchPayload(root, payload) {
-    setText(root, "topLine", payload?.topLine || "codex-usage-hud 等待数据");
-    setText(root, "requestLine", payload?.requestLine || "本次请求 等待");
-    setText(root, "requestLineExpanded", payload?.requestLine || "最近模型请求轮次");
+    setText(root, "topLine", "Tokenplan");
     renderOutputSpeed(root, payload || {});
-    const tp = payload?.tokenplan || {};
-    if (tp && tp.available) {
-      const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
-      const tpCls = (v) => (typeof v === "number" && v >= 85) ? "tokenplan-pill-pct-hot" : "tokenplan-pill-pct";
-      const tpHtml = `<span class="tokenplan-pill-dot">●</span> <span class="tokenplan-pill-label">нед.</span> <span class="${tpCls(tp.weekly?.usedPercent)}">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · <span class="tokenplan-pill-label">мес.</span> <span class="${tpCls(tp.monthly?.usedPercent)}">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
-      root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => { node.innerHTML = tpHtml; });
-    }
+    renderTokenplanPill(root, payload);
+    budgetDomain.apply(root, payload || {});
     root.querySelectorAll('[data-field="topLine"], [data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
       node.classList.remove(warningClass);
     });

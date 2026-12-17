@@ -15816,7 +15816,7 @@ class DaemonLifecycleTests(unittest.TestCase):
         self.assertEqual(payload.top_details["warnings"], "")
         self.assertFalse(payload.warning)
 
-    def test_renderer_check_update_uses_async_update_manager(self) -> None:
+    def test_renderer_rejects_standalone_update_check(self) -> None:
         context = SimpleNamespace(settings_store=None, settings_mtime=None, reload_user_config=None)
         restart_requested = MagicMock()
         exit_requested = MagicMock()
@@ -15834,11 +15834,11 @@ class DaemonLifecycleTests(unittest.TestCase):
             update_manager,
         )
 
-        update_manager.request_check.assert_called_once_with(auto_download=False)
-        self.assertEqual(status["kind"], "")
-        self.assertIn("正在检查更新", status["message"])
+        update_manager.request_check.assert_not_called()
+        self.assertEqual(status["kind"], "error")
+        self.assertIn("Tokenplan", status["message"])
 
-    def test_renderer_install_update_uses_async_update_manager(self) -> None:
+    def test_renderer_rejects_standalone_update_install(self) -> None:
         context = SimpleNamespace(settings_store=None, settings_mtime=None, reload_user_config=None)
         restart_requested = MagicMock()
         exit_requested = MagicMock()
@@ -15856,9 +15856,9 @@ class DaemonLifecycleTests(unittest.TestCase):
             update_manager,
         )
 
-        update_manager.request_install.assert_called_once_with()
-        self.assertEqual(status["kind"], "")
-        self.assertIn("正在下载安装更新", status["message"])
+        update_manager.request_install.assert_not_called()
+        self.assertEqual(status["kind"], "error")
+        self.assertIn("Tokenplan", status["message"])
 
     def test_legacy_tk_hud_session_returns_renderer_only_unavailable(self) -> None:
         loading = SimpleNamespace(close=MagicMock())
@@ -19074,7 +19074,9 @@ class DaemonLifecycleTests(unittest.TestCase):
             )
 
             with (
-                patch("codex_usage_hud.runtime_orchestration._select_initial_renderer_cdp_port", return_value=9229),
+                patch("codex_usage_hud.runtime_orchestration._renderer_startup_plan",
+                      return_value=SimpleNamespace(scenario="attach", port=9229, port_source="test")),
+                patch("codex_usage_hud.renderer_runtime.remove_renderer_hud_from_pages"),
                 patch("codex_usage_hud.runtime_orchestration._build_session_switch_controller"),
                 patch(
                     "codex_usage_hud.runtime_orchestration._prepare_codex_window_for_renderer",
@@ -19100,12 +19102,10 @@ class DaemonLifecycleTests(unittest.TestCase):
         self.assertEqual(fake_client.update_payload.call_count, 1)
         partial_payload = fake_client.update_payload.call_args.args[0]
         self.assertEqual(set(partial_payload["payloadDomains"]), {"settings"})
-        self.assertEqual(
-            partial_payload["settingsCommandStatus"]["message"],
-            "正在检查更新...",
-        )
+        self.assertEqual(partial_payload["settingsCommandStatus"]["kind"], "error")
+        self.assertIn("Tokenplan", partial_payload["settingsCommandStatus"]["message"])
         self.assertNotIn("topLine", partial_payload)
-        fake_update_manager.request_check.assert_called_once_with(auto_download=False)
+        fake_update_manager.request_check.assert_not_called()
 
     def test_renderer_loop_handles_enable_desktop_overlay_with_settings_and_overlay_payload(
         self,

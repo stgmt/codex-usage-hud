@@ -17,7 +17,6 @@ from typing import Any
 import uuid
 
 from . import runtime_settings
-from . import __version__
 from .codex_provider_config import (
     clone_provider_with_bearer_key as clone_provider_with_bearer_key_config,
     fetch_provider_models,
@@ -70,7 +69,6 @@ from .runtime_context import RuntimeContext
 from .runtime_snapshot_service import _apply_pre_send_pricing
 from .runtime_policies import budget_warning_messages
 from .runtime_paths import hud_program_root
-from .updater import AutoUpdateManager, check_for_update, download_update_asset, launch_installer
 
 
 def _renderer_settings_status(
@@ -159,12 +157,9 @@ class GeneralCommandPorts:
     save_config: Callable[[Any], None]
     fetch_prices: Callable[[str], Mapping[str, Any]]
     rest_reminder: object | None
-    update_manager: object | None
     work_overlay: object | None
     request_restart: Callable[[], None]
     request_exit: Callable[[], None]
-    check_update: Callable[[], object]
-    install_update: Callable[[object], None]
     overlay_status: Callable[[], Mapping[str, object]]
     start_overlay_install: Callable[[], bool]
     clear_forced_missing: Callable[[], None]
@@ -1406,13 +1401,6 @@ def handle_insights_command(
     return _status("已切换到所选会话。")
 
 
-def _update_status(state: object, fallback: str) -> dict[str, object]:
-    return _status(
-        str(getattr(state, "message", "") or getattr(state, "title", "") or fallback),
-        kind="error" if getattr(state, "error", "") else "",
-    )
-
-
 def handle_general_command(
     command: Mapping[str, Any], ports: GeneralCommandPorts
 ) -> dict[str, object]:
@@ -2086,33 +2074,8 @@ def handle_general_command(
                 ports.validate_provider_exit(str(command.get("exitToken") or ""))
             ports.request_exit()
             return _status("已请求退出 HUD；后台守护进程也会一并停止。")
-        if action == "checkUpdate":
-            if ports.update_manager is not None:
-                return _update_status(
-                    ports.update_manager.request_check(auto_download=False),
-                    "正在检查更新...",
-                )
-            info = ports.check_update()
-            if getattr(info, "error", ""):
-                return _status(f"检查更新失败：{info.error}", kind="error")
-            if getattr(info, "available", False):
-                return _status(
-                    f"发现新版本 {info.latest_version}，安装包：{info.asset_name}"
-                )
-            return _status(f"当前已是最新版本（{info.current_version}）。")
-        if action == "installUpdate":
-            if ports.update_manager is not None:
-                return _update_status(
-                    ports.update_manager.request_install(), "正在准备安装更新..."
-                )
-            info = ports.check_update()
-            if getattr(info, "error", ""):
-                return _status(f"检查更新失败：{info.error}", kind="error")
-            if not getattr(info, "available", False):
-                return _status(f"当前已是最新版本（{info.current_version}）。")
-            ports.install_update(info)
-            ports.request_restart()
-            return _status(f"已启动 {info.asset_name}，安装器会先关闭当前 HUD。")
+        if action in {"checkUpdate", "installUpdate", "updateAction"}:
+            return _status("Обновления доступны только через плагин Tokenplan.", kind="error")
         if action == "installDesktopOverlay":
             status = ports.overlay_status()
             version = str(status.get("version") or "").strip()
@@ -2167,12 +2130,6 @@ def handle_general_command(
             version = str(status.get("version") or "").strip()
             return _status(
                 f"会话进度气泡已启用{f'（PySide6 {version}）' if version else ''}。"
-            )
-        if action == "updateAction":
-            if ports.update_manager is None:
-                return _status("当前会话未启用自动更新控制器。", kind="error")
-            return _update_status(
-                ports.update_manager.handle_click(), "更新操作已提交。"
             )
         if action == "dismissWarningsToday":
             if not ports.dismiss_warnings_today():
@@ -2265,7 +2222,7 @@ def _handle_renderer_settings_command(
     context: RuntimeContext,
     restart_requested: Event,
     exit_requested: Event,
-    update_manager: AutoUpdateManager | None = None,
+    update_manager: object | None = None,
     work_overlay: DesktopWorkOverlay | None = None,
     session_controller: SessionSwitchController | None = None,
     request_restart_codex: Callable[[], None] | None = None,
@@ -2322,10 +2279,6 @@ def _handle_renderer_settings_command(
         context.settings_mtime = None
         context.reload_user_config(include_history=False)
         return result
-
-    def install_update(info: object) -> None:
-        installer = download_update_asset(info)
-        launch_installer(installer)
 
     def discover_cli(command: Mapping[str, object]) -> Mapping[str, object]:
         provider = str(
@@ -2585,13 +2538,10 @@ def _handle_renderer_settings_command(
         save_config=save_config,
         fetch_prices=fetch_model_prices,
         rest_reminder=getattr(context, "rest_reminder", None),
-        update_manager=update_manager,
         work_overlay=work_overlay,
         request_restart=restart_requested.set,
         request_restart_codex=request_restart_codex,
         request_exit=exit_requested.set,
-        check_update=lambda: check_for_update(current_version=__version__),
-        install_update=install_update,
         overlay_status=_desktop_overlay_dependency_status,
         start_overlay_install=_start_desktop_overlay_install,
         clear_forced_missing=lambda: _set_force_desktop_overlay_missing(False),

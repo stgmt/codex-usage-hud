@@ -7,17 +7,28 @@ server-side here and is never placed into the renderer payload.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import os
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 _CACHE_TTL_SECONDS = 60.0
 _cache: dict[str, Any] = {"at": 0.0, "value": None}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_gateway = urllib.request.build_opener(_NoRedirect())
 
 
 def _credential_path() -> Path:
@@ -28,6 +39,9 @@ def _credential_path() -> Path:
 def _window(raw: dict[str, Any], key: str) -> dict[str, Any]:
     value = raw.get(key)
     window = value if isinstance(value, dict) else {}
+    used = window.get("used_percent")
+    if type(used) not in (int, float) or not math.isfinite(used) or used < 0:
+        raise ValueError("Invalid usage percentage")
     return {
         "usedPercent": window.get("used_percent"),
         "limitPercent": window.get("limit_percent"),
@@ -35,23 +49,27 @@ def _window(raw: dict[str, Any], key: str) -> dict[str, Any]:
     }
 
 
-def _fetch() -> dict[str, Any]:
-    credential = json.loads(_credential_path().read_text(encoding="utf-8"))
+def _fetch(credential: dict[str, Any]) -> dict[str, Any]:
     api_key = str(credential.get("api_key") or "")
     base = str(credential.get("gateway_base") or "").rstrip("/")
     if base.endswith("/v1"):
         base = base[:-3]
     if not api_key or not base:
         raise ValueError("Пустой ключ Tokenplan в файле учёта плагина")
+    target = urlsplit(base)
+    local = target.scheme == 'http' and target.hostname in ('localhost', '127.0.0.1', '::1')
+    if (not target.hostname or target.username is not None or target.query or target.fragment
+            or (target.scheme != 'https' and not local)):
+        return _error('Tokenplan: недопустимый адрес шлюза')
     request = urllib.request.Request(
         base + "/api/client/usage",
         headers={
-            "Authorization": f"Bearer {api_key}",
             "Accept": "application/json",
             "User-Agent": "codex-usage-hud-tokenplan/1.0",
         },
     )
-    with urllib.request.urlopen(request, timeout=8) as response:
+    request.add_unredirected_header('Authorization', f'Bearer {api_key}')
+    with _gateway.open(request, timeout=8) as response:
         raw = json.loads(response.read().decode("utf-8"))
     account = raw.get("account") if isinstance(raw.get("account"), dict) else {}
     return {
@@ -71,14 +89,26 @@ def _error(message: str) -> dict[str, Any]:
 def tokenplan_snapshot() -> dict[str, Any]:
     """Return cached Tokenplan usage; never raises, never leaks the key."""
     now = time.monotonic()
-    cached = _cache.get("value")
-    if cached is not None and now - float(_cache.get("at") or 0.0) < _CACHE_TTL_SECONDS:
-        return dict(cached)
+    identity = None
     try:
-        value = _fetch()
+        path = _credential_path()
+        source = path.read_bytes()
+        identity = hashlib.sha256(source).digest()
+        cached = _cache.get("value")
+        if (cached is not None and _cache.get("identity") == identity
+                and now - float(_cache.get("at") or 0.0) < _CACHE_TTL_SECONDS):
+            return dict(cached)
+        credential = json.loads(source)
+        try:
+            value = _fetch(credential)
+        except ValueError:
+            value = _error("Tokenplan: некорректный ответ шлюза")
+        if path.read_bytes() != source:
+            return _error("Tokenplan: вход изменился")
     except FileNotFoundError:
         value = _error("Нет входа Tokenplan: выполните install плагина")
     except urllib.error.HTTPError as error:
+        error.close()
         if error.code == 401:
             value = _error("Tokenplan: ключ отклонён (401)")
         else:
@@ -89,6 +119,5 @@ def tokenplan_snapshot() -> dict[str, Any]:
         value = _error("Tokenplan: повреждён файл учёта плагина")
     except Exception:
         value = _error("Tokenplan: не удалось получить usage")
-    _cache["at"] = now
-    _cache["value"] = value
+    _cache.update(at=now, value=value, identity=identity)
     return dict(value)

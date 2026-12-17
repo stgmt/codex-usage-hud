@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass, replace
 import logging
+import os
+from pathlib import Path
+import re
 import sys
 import threading
 from typing import Any
@@ -442,6 +445,22 @@ def run_tk_hud_session(
     return legacy_hud_session_unavailable("tk")
 
 
+def claim_plugin_launch() -> bool:
+    ticket = os.environ.get('TOKENPLAN_HUD_LAUNCH')
+    if ticket is None:
+        return True
+    if not re.fullmatch('[a-f0-9]{32}', ticket) or not os.environ.get('CODEX_HOME'):
+        return False
+    pending = Path(os.environ['CODEX_HOME']) / 'tokenplan' / 'hud' / (ticket + '.pending')
+    try:
+        # The launcher cancels by unlinking the same file. Only one operation wins.
+        pending.rename(pending.with_suffix('.claimed'))
+    except OSError:
+        return False
+    del os.environ['TOKENPLAN_HUD_LAUNCH']
+    return True
+
+
 def run_daemon(
     args: argparse.Namespace,
     *,
@@ -477,7 +496,10 @@ def run_daemon(
     overlay_handoff: dict[str, object] = {}
     tray_factory = services.create_tray or create_windows_tray
     try:
-        with services.lock_factory(), _tray_lifetime(tray_factory, shutdown):
+        with services.lock_factory(), ExitStack() as lifetime:
+            if not claim_plugin_launch():
+                return 2
+            lifetime.enter_context(_tray_lifetime(tray_factory, shutdown))
             if services.activate_providers is not None:
                 services.activate_providers()
             try:
