@@ -25,6 +25,51 @@ def test_pill_disappears_in_settings_and_returns_with_composer():
         browser.close()
 
 
+def test_pill_is_borderless_centered_and_clear_of_footer_neighbours():
+    # РИСК: композер собран из кнопок-подложек, без настоящего Codex.
+    script = read_renderer_template()
+    start = script.index('/* Tokenplan fork: single composer pill')
+    css = script[start:script.index('#${rootId} .codex-usage-hud-budget-rails', start)]
+    pill = script[script.index('function renderTokenplanPill('):script.index('function applyCurrentSessionPayload(')]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        page = browser.new_page(viewport={'width': 1024, 'height': 200})
+        page.set_content('''<div class="ProseMirror" contenteditable="true"></div>
+          <div style="position:relative;height:40px">
+            <button id="left" style="position:absolute;left:0;top:6px;width:160px;height:28px">Full access</button>
+            <div id="hud">
+              <div id="panel" data-panel="request" data-expanded="false" style="position:absolute;top:4px;height:32px">
+                <div class="codex-usage-hud-collapsed"><button class="codex-usage-hud-main">
+                  <span class="codex-usage-hud-line" data-field="requestLine"></span></button></div></div></div>
+            <button id="model" style="position:absolute;right:0;top:6px;width:180px;height:28px">deepseek-flash Medium</button>
+          </div>''')
+        page.add_style_tag(content='''* {box-sizing:border-box;font:12px system-ui;white-space:nowrap}
+          .codex-usage-hud-main {display:grid;grid-template-columns:minmax(0,1fr)}
+          .codex-usage-hud-line {overflow:hidden;text-overflow:ellipsis;min-width:0}
+          .codex-usage-hud-collapsed {display:grid}''' + css.replace('${rootId}', 'hud'))
+        page.add_style_tag(content='@layer host { [hidden] {display:none !important} }')
+        page.add_script_tag(content=pill)
+        page.evaluate('renderTokenplanPill(document, {tokenplan:{available:true,weekly:{usedPercent:99.9},monthly:{usedPercent:100}}})')
+        main = page.locator('.codex-usage-hud-main')
+        panel = page.locator('#panel')
+        left = page.locator('#left').bounding_box()
+        model = page.locator('#model').bounding_box()
+        for width in (320, 240, 200, 144):
+            panel.evaluate('(n,w) => {n.style.width=w+"px";n.style.left=(828-w)+"px"}', width)
+            box, pbox = main.bounding_box(), panel.bounding_box()
+            assert abs((box['x']+box['width']/2) - (pbox['x']+pbox['width']/2)) <= 3, (width, box, pbox)
+            assert abs((box['y']+box['height']/2) - (pbox['y']+pbox['height']/2)) <= 3, (width, box, pbox)
+            assert box['x'] >= left['x']+left['width'] and box['x']+box['width'] <= model['x'], (width, box)
+            style = main.evaluate('n => {const s=getComputedStyle(n);return [s.backgroundColor,s.borderTopWidth]}')
+            assert style[0] in ('rgba(0, 0, 0, 0)', 'transparent') and style[1] == '0px', (width, style)
+            text = main.inner_text()
+            if width >= 240:
+                assert 'нед.' in text and 'мес.' in text
+            else:
+                assert '99.9%' in text and 'нед.' not in text
+        browser.close()
+
+
 def test_tokenplan_never_targets_native_menubar():
     # РИСК: Chromium воспроизводит меню Electron, но не полный запуск Codex.
     script = read_renderer_template()

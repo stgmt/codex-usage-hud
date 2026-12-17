@@ -2125,17 +2125,17 @@ TEXT = r"""
     if (tp.available && Number.isFinite(tp.weekly?.usedPercent) && Number.isFinite(tp.monthly?.usedPercent)) {
       const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
       const tpCls = (v) => (typeof v === "number" && v >= 85) ? "tokenplan-pill-pct-hot" : "tokenplan-pill-pct";
-      const tpHtml = `<span class="tokenplan-pill-dot">●</span> <span class="tokenplan-pill-label">нед.</span> <span class="${tpCls(tp.weekly?.usedPercent)}">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · <span class="tokenplan-pill-label">мес.</span> <span class="${tpCls(tp.monthly?.usedPercent)}">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
+      const tpHtml = `<span class="tokenplan-pill-dot">●</span><span class="tokenplan-pill-label">нед.</span><span class="${tpCls(tp.weekly?.usedPercent)}">${tpFmtPct(tp.weekly?.usedPercent)}%</span><span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-label">мес.</span><span class="${tpCls(tp.monthly?.usedPercent)}">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
       full = tpHtml;
       const compactPct = v => `<span class="${tpCls(v)}">${tpFmtPct(v)}%</span>`;
-      short = `Н ${compactPct(tp.weekly.usedPercent)} · М ${compactPct(tp.monthly.usedPercent)}`;
+      short = `<span class="tokenplan-pill-short-label">Н</span>${compactPct(tp.weekly.usedPercent)}<span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-short-label">М</span>${compactPct(tp.monthly.usedPercent)}`;
     } else {
       short = tp.error?.includes("401") || tp.error?.includes("Нет входа") ? "нужен вход" : "нет данных";
       full = `Tokenplan · ${short}`;
     }
     root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
       node.innerHTML = `<span class="tokenplan-full">${full}</span><span class="tokenplan-short">${short}</span>`;
-      const label = node.firstElementChild.textContent.replace(/^● /, 'Tokenplan · ');
+      const label = node.firstElementChild.textContent.replace(/^●\s*/, 'Tokenplan · ');
       node.title = label;
       node.closest('button')?.setAttribute('aria-label', label);
     });

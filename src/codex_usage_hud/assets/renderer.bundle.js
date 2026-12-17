@@ -4749,17 +4749,17 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     if (tp.available && Number.isFinite(tp.weekly?.usedPercent) && Number.isFinite(tp.monthly?.usedPercent)) {
       const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
       const tpCls = (v) => (typeof v === "number" && v >= 85) ? "tokenplan-pill-pct-hot" : "tokenplan-pill-pct";
-      const tpHtml = `<span class="tokenplan-pill-dot">●</span> <span class="tokenplan-pill-label">нед.</span> <span class="${tpCls(tp.weekly?.usedPercent)}">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · <span class="tokenplan-pill-label">мес.</span> <span class="${tpCls(tp.monthly?.usedPercent)}">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
+      const tpHtml = `<span class="tokenplan-pill-dot">●</span><span class="tokenplan-pill-label">нед.</span><span class="${tpCls(tp.weekly?.usedPercent)}">${tpFmtPct(tp.weekly?.usedPercent)}%</span><span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-label">мес.</span><span class="${tpCls(tp.monthly?.usedPercent)}">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
       full = tpHtml;
       const compactPct = v => `<span class="${tpCls(v)}">${tpFmtPct(v)}%</span>`;
-      short = `Н ${compactPct(tp.weekly.usedPercent)} · М ${compactPct(tp.monthly.usedPercent)}`;
+      short = `<span class="tokenplan-pill-short-label">Н</span>${compactPct(tp.weekly.usedPercent)}<span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-short-label">М</span>${compactPct(tp.monthly.usedPercent)}`;
     } else {
       short = tp.error?.includes("401") || tp.error?.includes("Нет входа") ? "нужен вход" : "нет данных";
       full = `Tokenplan · ${short}`;
     }
     root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
       node.innerHTML = `<span class="tokenplan-full">${full}</span><span class="tokenplan-short">${short}</span>`;
-      const label = node.firstElementChild.textContent.replace(/^● /, 'Tokenplan · ');
+      const label = node.firstElementChild.textContent.replace(/^●\s*/, 'Tokenplan · ');
       node.title = label;
       node.closest('button')?.setAttribute('aria-label', label);
     });
@@ -20690,19 +20690,24 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-collapsed {
             background: transparent !important;
-            width: fit-content !important;
+            width: 100% !important;
             max-width: 100%;
             grid-template-columns: minmax(0, 1fr) !important;
             min-width: 0 !important;
+            justify-items: center;
+            align-items: center;
+            height: 100%;
+            padding: 0;
           }
+          #${rootId} .tokenplan-full,
           #${rootId} .tokenplan-short { display: none; }
           @container tokenplan-slot (width < 240px) {
             #${rootId} .codex-usage-hud-collapsed .codex-usage-hud-main {
-              padding-inline: 5px !important;
+              padding-inline: 4px !important;
               min-width: 0;
             }
-            #${rootId} .tokenplan-full { display: none; }
-            #${rootId} .tokenplan-short { display: inline !important; font: 600 11px system-ui; }
+            #${rootId} .tokenplan-full { display: none !important; }
+            #${rootId} .tokenplan-short { display: inline-flex !important; align-items: center; gap: 4px; }
           }
           #${rootId} [data-panel="request"],
           #${rootId} [data-panel="request"] .codex-usage-hud-collapsed {
@@ -20711,20 +20716,45 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             outline: none !important;
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-main {
-            background: #20242e;
-            border: 1px solid #343b4a;
-            border-radius: 999px;
-            padding: 5px 12px;
-            color: #e5e7eb;
+            background: transparent;
+            border: none;
+            border-radius: 6px;
+            padding: 3px 8px;
+            color: inherit;
+            display: inline-flex;
+            align-items: center;
+            height: 100%;
+          }
+          #${rootId} [data-panel="request"] .codex-usage-hud-main:hover {
+            background: color-mix(in srgb, currentColor 8%, transparent);
+          }
+          #${rootId} [data-panel="request"] .codex-usage-hud-main:focus-visible {
+            outline: 2px solid currentColor;
+            outline-offset: 2px;
+          }
+          #${rootId} [data-panel="request"] .codex-usage-hud-line {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: inherit;
+            font: 400 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+            letter-spacing: .01em;
+          }
+          #${rootId} .tokenplan-full {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
           }
           #${rootId} [data-panel="request"] [data-composer-badge],
           #${rootId} [data-panel="request"] [data-field="outputSpeed"] {
             display: none !important;
           }
-          #${rootId} .tokenplan-pill-dot { color: #f59e0b; }
-          #${rootId} .tokenplan-pill-label { color: #f5c86e; font-weight: 600; }
-          #${rootId} .tokenplan-pill-pct { color: #f3f4f6; font-weight: 700; }
-          #${rootId} .tokenplan-pill-pct-hot { color: #fb923c; font-weight: 700; }
+          #${rootId} .tokenplan-pill-dot { color: #f59e0b; font-size: 8px; line-height: 1; }
+          #${rootId} .tokenplan-pill-label,
+          #${rootId} .tokenplan-pill-short-label { opacity: .55; font-weight: 400; }
+          #${rootId} .tokenplan-pill-sep { opacity: .4; }
+          #${rootId} .tokenplan-pill-pct { font-weight: 600; font-variant-numeric: tabular-nums; }
+          #${rootId} .tokenplan-pill-pct-hot { color: #f97316; font-weight: 600; font-variant-numeric: tabular-nums; }
           #${rootId} .codex-usage-hud-budget-rails {
             display: grid;
             gap: 7px;
