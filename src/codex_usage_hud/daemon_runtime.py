@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass, replace
 import logging
+import os
+from pathlib import Path
+import re
 import sys
 import threading
 from typing import Any
@@ -36,10 +39,10 @@ HUD_AUTO_RESTART_CODEX = 33
 HUD_SUSPEND_FOR_SESSION_LOCK = 34
 WORK_OVERLAY_RESTART_ACTION_ID = "restart-codex-for-renderer"
 DAEMON_RENDERER_RECOVERY_FAILURE_LIMIT = 3
-RENDERER_RECOVERY_NOTICE_TITLE = "Codex App запущен без CDP"
-RENDERER_RECOVERY_NOTICE_MESSAGE = "Перезапускаю в режиме CDP, подождите."
+RENDERER_RECOVERY_NOTICE_TITLE = "Подключение Tokenplan"
+RENDERER_RECOVERY_NOTICE_MESSAGE = "Сохраните работу и полностью закройте Codex. Tokenplan откроет его снова в режиме отладки."
 RENDERER_RESTART_NOTICE_TITLE = "Перезапуск Codex"
-RENDERER_RESTART_NOTICE_MESSAGE = "Перезапускаю Codex App в режиме CDP, подождите."
+RENDERER_RESTART_NOTICE_MESSAGE = RENDERER_RECOVERY_NOTICE_MESSAGE
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -442,6 +445,22 @@ def run_tk_hud_session(
     return legacy_hud_session_unavailable("tk")
 
 
+def claim_plugin_launch() -> bool:
+    ticket = os.environ.get('TOKENPLAN_HUD_LAUNCH')
+    if ticket is None:
+        return True
+    if not re.fullmatch('[a-f0-9]{32}', ticket) or not os.environ.get('CODEX_HOME'):
+        return False
+    pending = Path(os.environ['CODEX_HOME']) / 'tokenplan' / 'hud' / (ticket + '.pending')
+    try:
+        # The launcher cancels by unlinking the same file. Only one operation wins.
+        pending.rename(pending.with_suffix('.claimed'))
+    except OSError:
+        return False
+    del os.environ['TOKENPLAN_HUD_LAUNCH']
+    return True
+
+
 def run_daemon(
     args: argparse.Namespace,
     *,
@@ -477,7 +496,10 @@ def run_daemon(
     overlay_handoff: dict[str, object] = {}
     tray_factory = services.create_tray or create_windows_tray
     try:
-        with services.lock_factory(), _tray_lifetime(tray_factory, shutdown):
+        with services.lock_factory(), ExitStack() as lifetime:
+            if not claim_plugin_launch():
+                return 2
+            lifetime.enter_context(_tray_lifetime(tray_factory, shutdown))
             if services.activate_providers is not None:
                 services.activate_providers()
             try:
@@ -621,6 +643,7 @@ def run_daemon(
                     if session_loading is not None:
                         session_loading.close()
                     startup_loading = None
+                    close_notice = None
                     if _show_renderer_recovery_notice(overlay_handoff):
                         services.append_diagnostic(
                             "renderer_recovery_notice_shown",
@@ -631,9 +654,18 @@ def run_daemon(
                             "renderer_recovery_notice_unavailable",
                             reason="overlay handoff unavailable",
                         )
+                        close_notice = services.create_loading(
+                            args, title=RENDERER_RECOVERY_NOTICE_TITLE,
+                            message=RENDERER_RECOVERY_NOTICE_MESSAGE,
+                        ).start()
                     seamless_recovery = True
                     previous_pid = _manager_primary_pid(manager)
-                    if not automatic_restart():
+                    try:
+                        restarted = automatic_restart()
+                    finally:
+                        if close_notice is not None:
+                            close_notice.close()
+                    if not restarted:
                         if not _wait_for_renderer_recovery_retry(
                             args,
                             services,
@@ -644,7 +676,7 @@ def run_daemon(
                         startup_loading = services.create_loading(
                             args,
                             title="Перезапуск Codex",
-                            message="Перезапускаю Codex App в режиме CDP и повторяю инжекцию HUD…",
+                            message=RENDERER_RESTART_NOTICE_MESSAGE,
                         ).start()
                         previous_pid = _manager_primary_pid(manager)
                         if not restart():
@@ -691,7 +723,7 @@ def run_daemon(
                         startup_loading = services.create_loading(
                             args,
                             title=RENDERER_RESTART_NOTICE_TITLE,
-                            message="Перезапускаю Codex App в режиме CDP и повторяю инжекцию HUD…",
+                            message=RENDERER_RESTART_NOTICE_MESSAGE,
                         ).start()
                     # This branch now serves only user-initiated restarts
                     # (the restart card / settings command). Renderer-hung
@@ -733,7 +765,7 @@ def run_daemon(
                         startup_loading = services.create_loading(
                             args,
                             title="Перезапуск Codex",
-                            message="Перезапускаю Codex App в режиме CDP и повторяю инжекцию HUD…",
+                            message=RENDERER_RESTART_NOTICE_MESSAGE,
                         ).start()
                         previous_pid = _manager_primary_pid(manager)
                         if not restart():

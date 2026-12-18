@@ -88,9 +88,9 @@ TEXT = r"""
       function requestExpandedMarkup() {
         return `
           <div class="codex-usage-hud-expanded-shell">
-            <div class="codex-usage-hud-panel-header" data-action="toggle">
-              <div class="codex-usage-hud-title" data-action="toggle">Tokenplan usage</div>
-            </div>
+            <button type="button" class="codex-usage-hud-panel-header" data-action="toggle" aria-label="Свернуть Tokenplan">
+              <span class="codex-usage-hud-title">Tokenplan</span><span aria-hidden="true">⌄</span>
+            </button>
             <div class="codex-usage-hud-top-body">
               <section class="codex-usage-hud-top-card">
                 <div class="codex-usage-hud-card-head">

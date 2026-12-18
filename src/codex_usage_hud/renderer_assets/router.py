@@ -579,6 +579,13 @@ TEXT = r"""
           else closeSettingsModal();
           return;
         }
+        const header = event.target?.closest?.('[data-panel="request"][data-expanded="true"] .codex-usage-hud-panel-header');
+        if (header && root.contains(header)) {
+          event.preventDefault();
+          event.stopPropagation();
+          header.click();
+          return;
+        }
       }
       const modelSelect = event.target?.closest?.('[data-codex-cli-field="model"]');
       if (modelSelect && root.contains(modelSelect) && ["Enter", " ", "ArrowDown", "F4"].includes(event.key)) {
@@ -1746,6 +1753,9 @@ TEXT = r"""
       // again) would recalculate width/position mid-session and resurrect
       // pre-switch manual state.
       applyPanelToggleGeometry(name);
+      if (name === 'request' && event.detail === 0) {
+        panel.querySelector(expanded ? '.codex-usage-hud-panel-header' : '.codex-usage-hud-main')?.focus({preventScroll:true});
+      }
       scheduleLayoutReport(expanded ? "toggle-expand" : "toggle-collapse", name);
     });
     rootScope.listen(root, "pointerdown", (event) => {

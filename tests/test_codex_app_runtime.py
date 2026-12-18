@@ -286,24 +286,24 @@ def test_windows_launch_inherits_registry_env_for_shell_children(
     assert inherited["PATH"] == "C:\\existing"
 
 
-def test_windows_stop_controls_only_audited_processes() -> None:
+def test_windows_waits_for_user_exit_without_terminating_codex(monkeypatch: pytest.MonkeyPatch) -> None:
     process = app.CodexDesktopProcess(22, "ChatGPT.exe", "C:/Codex/ChatGPT.exe", "")
     alive = {22}
-    terminated: list[int] = []
-
-    def terminate(pid: int) -> bool:
-        terminated.append(pid)
-        alive.discard(pid)
-        return True
+    monkeypatch.setattr(app, 'terminate_process', lambda pid: pytest.fail('must not terminate Codex'), raising=False)
 
     assert app.stop_windows_codex_app(
-        process_query=lambda: [process],
+        process_query=lambda: [process] if alive else [],
         process_probe=lambda pid: pid in alive,
-        terminate=terminate,
         monotonic=lambda: 0.0,
-        sleep=lambda _seconds: None,
+        sleep=lambda _seconds: alive.clear(),
     )
-    assert terminated == [22]
+
+
+def test_windows_refuses_relaunch_while_user_still_has_codex_open() -> None:
+    process = app.CodexDesktopProcess(22, 'ChatGPT.exe', 'C:/Codex/ChatGPT.exe', '')
+    ticks = iter([0.0, 0.25, 1.0])
+    assert not app.stop_windows_codex_app(timeout_seconds=0.5, process_query=lambda: [process],
+        process_probe=lambda pid: True, monotonic=lambda: next(ticks), sleep=lambda _: None)
 
 
 def test_windows_stop_fails_closed_when_process_audit_fails() -> None:

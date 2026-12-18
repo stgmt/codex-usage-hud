@@ -521,7 +521,8 @@ TEXT = r"""
 
   function renderTopProgress(root, payload) {
     const tp = payload?.tokenplan || {};
-    if (tp && tp.available) {
+    const setField = (name, value) => { root.querySelectorAll(`[data-field="${name}"]`).forEach((el) => { el.textContent = value; }); };
+    if (tp.available && Number.isFinite(tp.weekly?.usedPercent) && Number.isFinite(tp.monthly?.usedPercent)) {
       const fmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
       const fmtDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[3]}.${m[2]}` : ""; };
       const wUsed = fmtPct(tp.weekly?.usedPercent);
@@ -535,7 +536,6 @@ TEXT = r"""
       }
       const tpMain = root.querySelector(`.${topClass} .codex-usage-hud-main`);
       if (tpMain) tpMain.dataset.progress = "true";
-      const setField = (name, value) => { root.querySelectorAll(`[data-field="${name}"]`).forEach((el) => { el.textContent = value; }); };
       setField("tokenplanPlan", tp.plan ? `План: ${tp.plan}` : "Tokenplan");
       setField("tokenplanWeek", `Неделя: ${wUsed}% месячного лимита (потолок ${wCap}%)${tp.weekly?.resetsAt ? ` · сброс ${fmtDate(tp.weekly.resetsAt)}` : ""}`);
       setField("tokenplanMonth", `Месяц: ${mUsed}%${tp.monthly?.resetsAt ? ` · сброс ${fmtDate(tp.monthly.resetsAt)}` : ""}`);
@@ -544,16 +544,8 @@ TEXT = r"""
       ctx.lifecycle.frame("budget", () => refresh(root));
       return;
     }
-    const progress = payload?.topProgress || {};
-    const themeTokens = payload?.theme?.tokens || {};
-    const main = root.querySelector(`.${topClass} .codex-usage-hud-main`);
-    const collapsed = root.querySelector('[data-field="topCollapsedProgress"]');
-    const hasCollapsed = renderProgressList(collapsed, progress.collapsed || [], themeTokens);
-    if (main) main.dataset.progress = hasCollapsed ? "true" : "false";
-    renderProgressList(root.querySelector('[data-field="topCacheProgress"]'), progress.cache ? [progress.cache] : [], themeTokens);
-    renderProgressList(root.querySelector('[data-field="topBudgetProgress"]'), progress.budget || [], themeTokens);
-    // The three lists share one coalesced budget frame. Refresh the entire
-    // domain last, so the collapsed strip cannot lose its callback to a list.
+    for (const name of ["tokenplanPlan", "tokenplanWeek", "tokenplanMonth", "tokenplanPeriod", "topCollapsedProgress", "topCacheProgress", "topBudgetProgress"]) setField(name, "");
+    setField("tokenplanError", tp.error || "Tokenplan: данные недоступны");
     ctx.lifecycle.frame("budget", () => refresh(root));
   }
 

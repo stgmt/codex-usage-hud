@@ -48,6 +48,7 @@ TEXT = r"""
 
       function applyRect(panel, left, top, width, height) {
         panel.style.left = px(left);
+        if (panel.dataset.panel === 'request') panel.style.setProperty('--tokenplan-slot-left', px(left));
         panel.style.top = px(top);
         panel.style.right = "auto";
         panel.style.bottom = "auto";

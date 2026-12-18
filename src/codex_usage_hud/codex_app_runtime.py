@@ -17,7 +17,7 @@ import time
 from typing import TypeAlias
 
 from .codex_cli_launcher import _windows_registry_environment
-from .instance_lock import process_exists, terminate_process
+from .instance_lock import process_exists
 from .process_environment import (
     PYINSTALLER_INTERNAL_ENV_PREFIX,
     external_environment_scope,
@@ -728,43 +728,27 @@ def stop_windows_codex_app(
     timeout_seconds: float = 8.0,
     process_query: Callable[[], list[CodexDesktopProcess]] | None = None,
     process_probe: Callable[[int], bool] | None = None,
-    terminate: Callable[[int], bool] | None = None,
     monotonic: Callable[[], float] | None = None,
     sleep: Callable[[float], None] | None = None,
 ) -> bool:
     query = process_query or audited_running_codex_desktop_processes
     probe = process_probe or process_exists
-    stop = terminate or terminate_process
     now = monotonic or time.monotonic
     wait = sleep or time.sleep
-    try:
-        processes = query()
-    except RuntimeError as exc:
-        _LOGGER.info("codex_app_stop_unavailable error=%s", exc)
-        return False
-    pending = {process.pid for process in processes if process.pid > 0}
-    if not pending:
-        return True
+    # Codex owns the user's chats and unsaved work. Only observe a normal exit.
     deadline = now() + max(0.5, float(timeout_seconds))
-    while pending and now() < deadline:
-        for pid in list(pending):
-            if not probe(pid):
-                pending.discard(pid)
-                continue
-            stop(pid)
-        wait(0.1)
-        pending = {pid for pid in pending if probe(pid)}
-        if not pending:
-            return True
+    while True:
         try:
-            pending.update(process.pid for process in query() if process.pid > 0)
-        except RuntimeError:
-            pass
-    remaining = [pid for pid in sorted(pending) if probe(pid)]
-    if remaining:
-        _LOGGER.info("codex_app_stop_incomplete pids=%s", ",".join(map(str, remaining)))
-        return False
-    return True
+            processes = query()
+        except RuntimeError as exc:
+            _LOGGER.info("codex_app_stop_unavailable error=%s", exc)
+            return False
+        if not any(process.pid > 0 and probe(process.pid) for process in processes):
+            return True
+        if now() >= deadline:
+            _LOGGER.info("codex_app_waiting_for_user_exit")
+            return False
+        wait(0.5)
 
 
 def stop_codex_app(*, timeout_seconds: float = 8.0) -> bool:

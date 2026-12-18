@@ -2119,18 +2119,34 @@ TEXT = r"""
     configureCopy(root, "topCurrentTask", details.currentTask || "", `点击复制当前需求\n${details.currentTask || ""}`, "task");
     configureCopy(root, "topExecuting", details.executing || "", `点击复制${details.executingLabel || "当前活动"}\n${details.executing || ""}`, "executing");
   }
-  function applyCurrentSessionPayload(root, payload) {
-    setText(root, "topLine", payload?.topLine || "codex-usage-hud 等待数据");
-    setText(root, "requestLine", payload?.requestLine || "本次请求 等待");
-    setText(root, "requestLineExpanded", payload?.requestLine || "最近模型请求轮次");
-    renderOutputSpeed(root, payload || {});
+  function renderTokenplanPill(root, payload) {
     const tp = payload?.tokenplan || {};
-    if (tp && tp.available) {
+    let full, short, mini, label;
+    if (tp.available && Number.isFinite(tp.weekly?.usedPercent) && Number.isFinite(tp.monthly?.usedPercent)) {
       const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
       const tpCls = (v) => (typeof v === "number" && v >= 85) ? "tokenplan-pill-pct-hot" : "tokenplan-pill-pct";
-      const tpHtml = `<span class="tokenplan-pill-dot">●</span> <span class="tokenplan-pill-label">нед.</span> <span class="${tpCls(tp.weekly?.usedPercent)}">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · <span class="tokenplan-pill-label">мес.</span> <span class="${tpCls(tp.monthly?.usedPercent)}">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
-      root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => { node.innerHTML = tpHtml; });
+      const wPct = tpFmtPct(tp.weekly.usedPercent), mPct = tpFmtPct(tp.monthly.usedPercent);
+      full = `<span class="tokenplan-pill-dot">●</span><span class="tokenplan-pill-name">Tokenplan</span><span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-label">нед.</span><span class="${tpCls(tp.weekly.usedPercent)}">${wPct}%</span><span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-label">мес.</span><span class="${tpCls(tp.monthly.usedPercent)}">${mPct}%</span>`;
+      const compactPct = v => `<span class="${tpCls(v)}">${tpFmtPct(v)}%</span>`;
+      short = `<span class="tokenplan-pill-name">Tokenplan</span><span class="tokenplan-pill-short-label">Н</span>${compactPct(tp.weekly.usedPercent)}<span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-short-label">М</span>${compactPct(tp.monthly.usedPercent)}`;
+      mini = `<span class="tokenplan-pill-short-label">Н</span>${compactPct(tp.weekly.usedPercent)}<span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-short-label">М</span>${compactPct(tp.monthly.usedPercent)}`;
+      label = `Tokenplan · нед. ${wPct}% · мес. ${mPct}%`;
+    } else {
+      short = tp.error?.includes("401") || tp.error?.includes("Нет входа") ? "нужен вход" : "нет данных";
+      mini = short;
+      full = `Tokenplan · ${short}`;
+      label = full;
     }
+    root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
+      node.innerHTML = `<span class="tokenplan-full">${full}</span><span class="tokenplan-short">${short}</span><span class="tokenplan-mini">${mini}</span>`;
+      node.title = label;
+      node.closest('button')?.setAttribute('aria-label', label);
+    });
+  }
+  function applyCurrentSessionPayload(root, payload) {
+    setText(root, "topLine", "Tokenplan");
+    renderOutputSpeed(root, payload || {});
+    renderTokenplanPill(root, payload);
     root.querySelectorAll('[data-field="topLine"], [data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
       node.classList.remove(warningClass);
     });
@@ -2169,17 +2185,10 @@ TEXT = r"""
   }
 
   function applySessionSwitchPayload(root, payload) {
-    setText(root, "topLine", payload?.topLine || "codex-usage-hud 等待数据");
-    setText(root, "requestLine", payload?.requestLine || "本次请求 等待");
-    setText(root, "requestLineExpanded", payload?.requestLine || "最近模型请求轮次");
+    setText(root, "topLine", "Tokenplan");
     renderOutputSpeed(root, payload || {});
-    const tp = payload?.tokenplan || {};
-    if (tp && tp.available) {
-      const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
-      const tpCls = (v) => (typeof v === "number" && v >= 85) ? "tokenplan-pill-pct-hot" : "tokenplan-pill-pct";
-      const tpHtml = `<span class="tokenplan-pill-dot">●</span> <span class="tokenplan-pill-label">нед.</span> <span class="${tpCls(tp.weekly?.usedPercent)}">${tpFmtPct(tp.weekly?.usedPercent)}%</span> · <span class="tokenplan-pill-label">мес.</span> <span class="${tpCls(tp.monthly?.usedPercent)}">${tpFmtPct(tp.monthly?.usedPercent)}%</span>`;
-      root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => { node.innerHTML = tpHtml; });
-    }
+    renderTokenplanPill(root, payload);
+    budgetDomain.apply(root, payload || {});
     root.querySelectorAll('[data-field="topLine"], [data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
       node.classList.remove(warningClass);
     });

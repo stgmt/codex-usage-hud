@@ -71,6 +71,28 @@ def process_exists(pid: int) -> bool:
 def terminate_process(pid: int) -> bool:
     if pid <= 0 or pid == os.getpid():
         return False
+    if sys.platform == 'win32' and getattr(sys, 'frozen', False):
+        # A stale PID may already belong to another application. Check the image
+        # and stop through the same handle so a recycled PID cannot be targeted.
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        handle = kernel.OpenProcess(0x1000 | 0x0001, False, pid)
+        if not handle:
+            return False
+        target = wintypes.HANDLE(handle)
+        try:
+            image = ctypes.create_unicode_buffer(32768)
+            size = wintypes.DWORD(len(image))
+            if not kernel.QueryFullProcessImageNameW(target, 0, image, ctypes.byref(size)):
+                return False
+            if Path(image.value) != Path(sys.executable):
+                return False
+            return bool(kernel.TerminateProcess(target, 0))
+        finally:
+            kernel.CloseHandle(target)
     try:
         os.kill(pid, signal.SIGTERM)
     except OSError:

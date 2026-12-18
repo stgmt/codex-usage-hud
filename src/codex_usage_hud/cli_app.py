@@ -19,12 +19,6 @@ from .config import (
     normalize_display_mode,
 )
 from .daemon import DEFAULT_DAEMON_POLL_MS, MAX_DAEMON_POLL_MS
-from .updater import (
-    check_for_update,
-    download_update_asset,
-    format_update_info,
-    launch_installer,
-)
 
 
 DEFAULT_POLL_MS = 500
@@ -48,8 +42,6 @@ class CliAppServices:
     init_overlay_dependency_override: Callable[[], object]
     config_store_factory: Callable[[], object] = UserConfigStore
     parser_factory: Callable[[], argparse.ArgumentParser] | None = None
-    update_check: Callable[[], int] | None = None
-    update_install: Callable[[], int] | None = None
     detach_daemon: Callable[[Sequence[str]], int | None] | None = None
     resume_broker: Callable[[str, str], int] | None = None
 
@@ -87,16 +79,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--stop",
         action="store_true",
         help="Stop the currently running HUD instance recorded by the local pid lock.",
-    )
-    parser.add_argument(
-        "--check-update",
-        action="store_true",
-        help="Check GitHub Releases for a newer Windows installer and exit.",
-    )
-    parser.add_argument(
-        "--update",
-        action="store_true",
-        help="Download and launch the latest Windows installer when one is available.",
     )
     parser.add_argument(
         "--daemon",
@@ -235,33 +217,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def run_update_check() -> int:
-    info = check_for_update(current_version=__version__)
-    print(format_update_info(info))
-    return 1 if info.error else 0
-
-
-def run_update_install() -> int:
-    info = check_for_update(current_version=__version__)
-    if info.error:
-        print(format_update_info(info), file=sys.stderr)
-        return 1
-    if not info.available:
-        print(format_update_info(info))
-        return 0
-    try:
-        installer = download_update_asset(info)
-        launch_installer(installer)
-    except Exception as exc:
-        print(f"Update install failed: {exc}", file=sys.stderr)
-        return 1
-    print(
-        f"Launched {info.asset_name}. "
-        "The installer will stop the running HUD before replacing files."
-    )
-    return 0
-
-
 def run_once_snapshot(
     args: argparse.Namespace,
     *,
@@ -309,10 +264,6 @@ def main(
         return services.run_overlay_helper(args.work_overlay_state_file)
     services.cleanup_loading()
     services.cleanup_overlay()
-    if args.check_update:
-        return (services.update_check or run_update_check)()
-    if args.update:
-        return (services.update_install or run_update_install)()
     if args.renderer_hud is None and not getattr(args, "hud_mode", None):
         normalize_display_mode(services.config_store_factory().load().display_mode)
     args.hud_mode = "renderer"
@@ -339,6 +290,4 @@ __all__ = [
     "configure_stdout",
     "main",
     "run_once_snapshot",
-    "run_update_check",
-    "run_update_install",
 ]

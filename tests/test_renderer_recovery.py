@@ -130,7 +130,7 @@ def test_automatic_restart_uses_automatic_diagnostic_and_readiness_gate(
     monkeypatch.setattr(
         runtime_orchestration,
         "_stop_codex_processes",
-        lambda: True,
+        lambda *, timeout_seconds: timeout_seconds == 120.0,
     )
     monkeypatch.setattr(
         runtime_orchestration,
@@ -195,6 +195,8 @@ def test_daemon_uses_automatic_restart_callback_for_observed_relaunch() -> None:
         run_hud=run_hud,
         restart_codex=manual_restart,
         automatic_restart_codex=automatic_restart,
+        create_tray=MagicMock(return_value=None),
+        append_diagnostic=MagicMock(),
     )
 
     assert daemon_runtime.run_daemon(
@@ -203,6 +205,7 @@ def test_daemon_uses_automatic_restart_callback_for_observed_relaunch() -> None:
     ) == 0
     automatic_restart.assert_called_once_with()
     manual_restart.assert_not_called()
+    assert 'полностью закройте Codex' in services.create_loading.call_args.kwargs['message']
 
 
 def test_observed_relaunch_reuses_overlay_and_skips_new_loading_card() -> None:

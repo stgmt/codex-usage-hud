@@ -766,16 +766,6 @@ TEXT = r"""
         window[activeSessionSettledTimerName] = 0;
       }
 
-      function showActiveSessionFollowFeedback(reason = "reading-session-data") {
-        const root = document.getElementById(rootId);
-        if (!root) return;
-        const message = reason === "renderer-channel-unavailable"
-          ? "会话切换暂停：renderer 事件通道不可用"
-          : "会话切换中：正在读取会话数据";
-        setText(root, "requestLine", message);
-        setText(root, "requestLineExpanded", message);
-      }
-
       function activeSessionPayloadCache() {
         const existing = window[activeSessionPayloadCacheName];
         if (existing instanceof Map) return existing;
@@ -803,6 +793,7 @@ TEXT = r"""
         const cache = activeSessionPayloadCache();
         const cached = { ...payload, cachedPreview: false };
         delete cached.payloadDomains;
+        delete cached.tokenplan;
         for (const key of keys) cache.set(key, cached);
         while (cache.size > 48) cache.delete(cache.keys().next().value);
       }
@@ -813,6 +804,7 @@ TEXT = r"""
         if (!cached || typeof window.__codexUsageHudUpdate !== "function") return false;
         const domain = {
           ...cached,
+          tokenplan: ctx.state.payload()?.tokenplan,
           selectionSeq: Math.max(1, Number(window[activeSessionSelectionSeqName] || 1)),
           selectionObservedAt: Number(observedAt || 0) || Date.now(),
           followState: "cached",
@@ -1075,11 +1067,7 @@ TEXT = r"""
               const pendingSession = !!ref.pendingSession;
               const newSession = !pendingSession && !ref.sessionId && activeSessionTitleIsNewSession(ref.title);
               const observedAt = Date.now();
-              showActiveSessionFollowFeedback(
-                ctx.bindings.available(activeSessionBindingName)
-                  ? "reading-session-data"
-                  : "renderer-channel-unavailable"
-              );
+              // The subscription belongs to the account, not the selected chat.
               postActiveSession("click", {
                 sessionId: (newSession || pendingSession) ? "" : (ref.sessionId || ""),
                 rendererSessionId: ref.rendererSessionId || ref.rawSessionId || "",
@@ -1218,7 +1206,6 @@ TEXT = r"""
       postActiveSession,
       scheduleActiveSessionReport,
       clearActiveSessionSendFollowup,
-      showActiveSessionFollowFeedback,
       activeSessionPayloadCache,
       activeSessionPayloadKeys,
       cacheActiveSessionPayload,
@@ -1264,7 +1251,6 @@ TEXT = r"""
     postActiveSession,
     scheduleActiveSessionReport,
     clearActiveSessionSendFollowup,
-    showActiveSessionFollowFeedback,
     activeSessionPayloadCache,
     activeSessionPayloadKeys,
     cacheActiveSessionPayload,

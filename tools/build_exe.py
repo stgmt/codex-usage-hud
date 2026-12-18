@@ -55,6 +55,8 @@ DEFAULT_EXCLUDED_MODULES = (
     "PyQt5",
     "PyQt6",
     "PySide2",
+    # --collect-submodules would ship the upstream installer even without imports.
+    "codex_usage_hud.updater",
     "codex_usage_hud.platforms.linux",
     "codex_usage_hud.platforms.macos",
 )
@@ -307,6 +309,29 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def verify_tokenplan_archive(output_exe: Path) -> None:
+    """Reject any package carrying the standalone HUD updater before delivery."""
+    from PyInstaller.archive.readers import CArchiveReader
+
+    package = CArchiveReader(str(output_exe))
+    archive = package.open_embedded_archive("PYZ.pyz")
+    required = {"codex_usage_hud.cli_app", "codex_usage_hud.renderer_runtime", "codex_usage_hud.runtime_commands"}
+    if not required.issubset(archive.toc):
+        raise RuntimeError("Incomplete Tokenplan runtime in PyInstaller archive")
+    if "codex_usage_hud.updater" in archive.toc:
+        raise RuntimeError("Standalone HUD updater found in Tokenplan package")
+    source = PROJECT_ROOT / 'src' / 'codex_usage_hud'
+    renderer = source / 'assets' / 'renderer.bundle.js'
+    if package.extract(str(Path('codex_usage_hud') / 'assets' / renderer.name)) != renderer.read_bytes():
+        raise RuntimeError('Packaged renderer differs from the checked-out bundle')
+    for name in ('cli_app', 'codex_app_runtime', 'daemon_runtime', 'instance_lock', 'tokenplan_usage', 'runtime_commands', 'renderer_runtime',
+                 'renderer_runtime_assembly', 'runtime_orchestration'):
+        code = archive.extract('codex_usage_hud.' + name)
+        expected = compile((source / (name + '.py')).read_bytes(), code.co_filename, 'exec', dont_inherit=True)
+        if code != expected:
+            raise RuntimeError(f'Stale packaged HUD module: {name}')
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Build ``dist/codex-hud.exe`` or print the command in dry-run mode."""
     args = build_parser().parse_args(argv)
@@ -367,6 +392,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise RuntimeError(
                 f"Build finished but the expected output is missing: {output_exe}"
             )
+        verify_tokenplan_archive(output_exe)
     except subprocess.CalledProcessError as exc:
         print(
             f"[ERROR] PyInstaller failed with exit code {exc.returncode}",

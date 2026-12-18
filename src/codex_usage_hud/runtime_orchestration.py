@@ -109,8 +109,6 @@ build_runtime_context = _runtime_compat.resolve("build_runtime_context")
 build_snapshot = _runtime_compat.resolve("build_snapshot")
 snapshot_to_text = _runtime_compat.resolve("snapshot_to_text")
 build_parser = _cli_app_owner.build_parser
-run_update_check = _cli_app_owner.run_update_check
-run_update_install = _cli_app_owner.run_update_install
 run_work_overlay_helper = _runtime_compat.resolve("run_work_overlay_helper")
 cleanup_stale_work_overlay_files = _runtime_compat.resolve("cleanup_stale_work_overlay_files")
 _init_force_desktop_overlay_missing_from_env = _runtime_compat.resolve("_init_force_desktop_overlay_missing_from_env")
@@ -173,7 +171,7 @@ def _wait_for_renderer_restart_ready(
 
 
 def _restart_codex_for_renderer(*, source: str = "user") -> bool:
-    if sys.platform.startswith("win") and not _stop_codex_processes():
+    if sys.platform.startswith("win") and not _stop_codex_processes(timeout_seconds=120.0):
         return False
     if sys.platform == "darwin" and not _stop_macos_codex_app():
         return False
@@ -479,7 +477,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         enable_crash_diagnostics=_runtime_diagnostics_owner.enable_crash_diagnostics,
         init_overlay_dependency_override=_init_force_desktop_overlay_missing_from_env,
         config_store_factory=UserConfigStore, parser_factory=build_parser,
-        update_check=run_update_check, update_install=run_update_install,
         detach_daemon=detach_daemon_if_needed,
         resume_broker=lambda address, token: resume_brokered_daemon(address, token, main),
     )

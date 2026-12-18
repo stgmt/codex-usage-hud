@@ -63,10 +63,12 @@ class PyInstallerCommandTests(unittest.TestCase):
                 any("hud-app-icon.ico" in item for item in command),
                 msg=command,
             )
-            self.assertTrue(
+            self.assertFalse(
                 any("sponsor_alipay.jpg" in item for item in command),
                 msg=command,
             )
+            self.assertIn(("--exclude-module", "codex_usage_hud.updater"), list(zip(command, command[1:])))
+            self.assertTrue(any("renderer.bundle.js" in item for item in command))
             self.assertTrue(
                 any("openai-pricing-snapshot.json" in item for item in command),
                 msg=command,
@@ -110,13 +112,21 @@ class PyInstallerCommandTests(unittest.TestCase):
         source_root = PROJECT_ROOT / "src"
         with patch.dict(
             os.environ,
-            {"PYTHONHOME": "foreign-home", "PYTHONPATH": "foreign-checkout"},
+            {"PYTHONHOME": "foreign-home", "PYTHONPATH": "foreign-checkout", "PYTHONNOUSERSITE": "1"},
         ):
             environment = build_exe.build_environment(source_root=source_root)
 
         self.assertNotIn("PYTHONHOME", environment)
         self.assertEqual(environment["PYTHONPATH"], str(source_root.resolve()))
         self.assertEqual(environment["PYTHONNOUSERSITE"], "1")
+
+    def test_build_keeps_user_site_available_for_user_installed_pyinstaller(self) -> None:
+        # This fork supports a user-site PyInstaller, but must never discover
+        # the HUD through a different checkout's inherited PYTHONPATH.
+        with patch.dict(os.environ, {"PYTHONPATH": "foreign-checkout"}, clear=True):
+            environment = build_exe.build_environment(source_root=PROJECT_ROOT / "src")
+        self.assertNotIn("PYTHONNOUSERSITE", environment)
+        self.assertEqual(environment["PYTHONPATH"], str((PROJECT_ROOT / "src").resolve()))
 
     def test_windows_build_environment_excludes_foreign_native_toolchains(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
