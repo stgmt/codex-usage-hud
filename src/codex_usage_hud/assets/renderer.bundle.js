@@ -19444,6 +19444,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             min-width: auto;
           }
           #${rootId} .${requestClass} .codex-usage-hud-panel-header .codex-usage-hud-title {
+            color: inherit;
             min-width: 0;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -20289,9 +20290,9 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           #${rootId} .${requestClass} .codex-usage-hud-panel-header {
             width: 100%;
             border: none;
-            color: #e5e7eb;
+            color: var(--codex-usage-hud-request-text);
             grid-template-columns: minmax(0, 1fr) auto;
-            background: #151d27;
+            background: var(--codex-usage-hud-request-header-surface);
             margin-top: 4px;
             margin-bottom: 0;
           }

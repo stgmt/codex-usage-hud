@@ -156,6 +156,32 @@ def test_subscription_card_grows_outside_slot_without_moving_collapsed_pill():
         browser.close()
 
 
+def test_header_title_and_collapse_arrow_use_the_same_theme_as_the_card():
+    # РИСК: передаём цвета темы напрямую, не подключаясь к окну Codex.
+    from codex_usage_hud.renderer_assets import layout_markup, layout_style
+
+    css = layout_style.TEXT.split('style.textContent = `', 1)[1].split('`;', 1)[0]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.set_content('<div class="composer-footer"></div><main id="hud"></main>')
+        page.add_style_tag(content=css.replace('${rootId}', 'hud').replace('${requestClass}', 'request'))
+        page.add_script_tag(content=layout_markup.TEXT + '''
+          const PANEL = {request:{className:'request'}}, composerBadgeEnabled=false;
+          document.querySelector('main').innerHTML=panelMarkup('request','','Tokenplan');
+        ''')
+        header = page.locator('.codex-usage-hud-panel-header')
+        for background, text in [('rgb(240, 240, 240)', 'rgb(25, 25, 25)'),
+                                 ('rgb(30, 30, 30)', 'rgb(239, 239, 239)')]:
+            page.locator('#hud').evaluate('''(root, [surface, text]) => {
+              root.style.setProperty('--codex-usage-hud-request-header-surface', surface);
+              root.style.setProperty('--codex-usage-hud-request-text', text);
+            }''', [background, text])
+            assert header.evaluate('n => getComputedStyle(n).backgroundColor') == background
+            assert header.locator('span').evaluate_all('nodes => nodes.map(n => getComputedStyle(n).color)') == [text, text]
+        browser.close()
+
+
 def test_keyboard_toggle_returns_focus_to_tokenplan():
     # РИСК: используем разметку и обработчики поставки без геометрии и хранилища Codex.
     from codex_usage_hud.renderer_assets.layout_markup import TEXT
