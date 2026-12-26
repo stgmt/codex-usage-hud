@@ -1,10 +1,8 @@
 {
   "schemaVersion": 1,
   "resources": [
-    "codex_usage_hud/assets/sponsor_alipay.jpg",
-    "codex_usage_hud/assets/sponsor_alipay.png",
-    "codex_usage_hud/assets/sponsor_wechat.jpg",
-    "codex_usage_hud/assets/sponsor_wechat.png"
+    "codex_usage_hud/assets/openai-pricing-snapshot.json",
+    "codex_usage_hud/assets/renderer.bundle.js"
   ],
   "futureResourceRoots": ["codex_usage_hud/renderer_assets"]
 }
