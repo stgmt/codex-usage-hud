@@ -27,6 +27,20 @@ def test_audited_desktop_main_process_excludes_helpers(command, expected) -> Non
     assert app.is_codex_desktop_main_process(process) is expected
 
 
+@pytest.mark.parametrize("relative,main", [
+    ("app/resources/codex.exe", False),
+    ("app/RESOURCES/Codex.EXE", False),
+    ("app/Codex.exe", True),
+    ("app/ChatGPT.exe", True),
+])
+def test_desktop_registration_cli_is_not_an_electron_window(relative, main):
+    executable = "C:/Program Files/WindowsApps/OpenAI.Codex_26.1218_x64__example/" + relative
+    process = app.CodexDesktopProcess(10900, relative.split("/")[-1], executable,
+                                     f'"{executable}" plugin list')
+    assert app.is_codex_client_process(process.name, executable)
+    assert app.is_codex_desktop_main_process(process) is main
+
+
 def test_windows_process_audit_excludes_npm_cli_and_chatgpt_app(monkeypatch: pytest.MonkeyPatch) -> None:
     rows = [
         {

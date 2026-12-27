@@ -53,6 +53,10 @@ def is_codex_desktop_main_process(process: CodexDesktopProcess) -> bool:
     it. Their arguments must never describe a newly launched Desktop instance.
     An unreadable command line is not sufficient proof of a main process.
     """
+    # Registration invokes the CLI shipped with the app even while Desktop
+    # is closed. It belongs to the package but cannot host the renderer.
+    if _normalized_windows_path(process.executable_path).endswith(r"\app\resources\codex.exe"):
+        return False
     command = str(process.command_line or "").strip()
     return bool(command) and not re.search(
         r"(?:^|\s)--type(?:=|\s)|(?:^|\s)app-server(?:\s|$)",
