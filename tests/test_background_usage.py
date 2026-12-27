@@ -392,6 +392,42 @@ class BackgroundUsageDecoderTests(unittest.TestCase):
             self.assertEqual(row["app_attribution"], "feature_signature")
 
 
+class BackgroundRevisionTests(unittest.TestCase):
+    def test_revision_before_first_read_is_local_to_this_store(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "audit.sqlite3"
+            store = BackgroundUsageStore(path)
+            with closing(sqlite3.connect(path)) as writer:
+                writer.execute("BEGIN EXCLUSIVE")
+                writer.execute("UPDATE metadata SET value='3' WHERE key='revision'")
+                self.assertEqual(store.revision(), 0)
+                writer.commit()
+                self.assertEqual(store.revision(), 3)
+
+    def test_revision_survives_exclusive_writer_and_recovers_after_commit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "audit.sqlite3"
+            store = BackgroundUsageStore(path)
+            with closing(sqlite3.connect(path)) as writer:
+                writer.execute("UPDATE metadata SET value='7' WHERE key='revision'")
+                writer.commit()
+                self.assertEqual(store.revision(), 7)
+                writer.execute("BEGIN EXCLUSIVE")
+                writer.execute("UPDATE metadata SET value='8' WHERE key='revision'")
+                self.assertEqual(store.revision(), 7)
+                writer.commit()
+                self.assertEqual(store.revision(), 8)
+
+    def test_revision_does_not_hide_unrelated_sql_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "audit.sqlite3"
+            store = BackgroundUsageStore(path)
+            with closing(sqlite3.connect(path)) as writer:
+                writer.execute("DROP TABLE metadata")
+            with self.assertRaisesRegex(sqlite3.OperationalError, "no such table"):
+                store.revision()
+
+
 class BackgroundUsageScannerTests(unittest.TestCase):
     def test_memory_workdir_hint_matches_only_codex_memory_roots(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
