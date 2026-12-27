@@ -523,7 +523,10 @@ TEXT = r"""
     const tp = payload?.tokenplan || {};
     const setField = (name, value) => { root.querySelectorAll(`[data-field="${name}"]`).forEach((el) => { el.textContent = value; }); };
     if (tp.available && Number.isFinite(tp.weekly?.usedPercent) && Number.isFinite(tp.monthly?.usedPercent)) {
-      const fmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
+      const fmtPct = (v) => {
+        if (!Number.isFinite(v)) return "?";
+        return v > 0 && v < 0.1 ? "<0.1" : String(Math.round(v * 10) / 10);
+      };
       const fmtDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[3]}.${m[2]}` : ""; };
       const wUsed = fmtPct(tp.weekly?.usedPercent);
       const wCap = fmtPct(tp.weekly?.limitPercent);

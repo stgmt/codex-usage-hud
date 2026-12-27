@@ -42,6 +42,39 @@ class _FakeResponse(io.BytesIO):
         return False
 
 
+def test_late_response_cannot_restore_revoked_usage(credential_home):
+    # Complete another read inside the first one to control the response order.
+    def delayed(_credential):
+        error = urllib.error.HTTPError("https://gateway.example", 401, "", {}, None)
+        with patch.object(tokenplan_usage, "_fetch", side_effect=error):
+            assert "401" in tokenplan_usage.tokenplan_snapshot()["error"]
+        return {"available": True, "plan": "Old"}
+
+    with patch.object(tokenplan_usage, "_fetch", delayed):
+        assert not tokenplan_usage.tokenplan_snapshot()["available"]
+        assert "401" in tokenplan_usage.tokenplan_snapshot()["error"]
+
+
+def test_late_response_checks_home_even_when_key_is_unchanged(credential_home, monkeypatch):
+    def change_home(_credential):
+        monkeypatch.setenv("CODEX_HOME", str(credential_home.parent / "other"))
+        return {"available": True, "plan": "Old"}
+
+    with patch.object(tokenplan_usage, "_fetch", change_home):
+        snapshot = tokenplan_usage.tokenplan_snapshot()
+    assert not snapshot["available"] and "plan" not in snapshot
+
+
+def test_no_active_subscription_hides_placeholder_dates_and_usage(credential_home):
+    response = _FakeResponse(json.dumps({
+        "account": {"plan": "Tokenplan", "period_end": "2027-01-30", "has_active_subscription": False},
+        "weekly": {"used_percent": 0}, "monthly": {"used_percent": 0},
+    }).encode())
+    with patch.object(tokenplan_usage._gateway, "open", return_value=response):
+        snapshot = tokenplan_usage.tokenplan_snapshot()
+    assert snapshot == {"available": False, "error": "Нет активной подписки"}
+
+
 def test_snapshot_parses_gateway_usage_without_leaking_key(credential_home):
     payload = {
         "account": {"plan": "Pro", "period_end": "2027-01-15T00:00:00Z"},

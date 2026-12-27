@@ -2118,7 +2118,10 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     const tp = payload?.tokenplan || {};
     const setField = (name, value) => { root.querySelectorAll(`[data-field="${name}"]`).forEach((el) => { el.textContent = value; }); };
     if (tp.available && Number.isFinite(tp.weekly?.usedPercent) && Number.isFinite(tp.monthly?.usedPercent)) {
-      const fmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
+      const fmtPct = (v) => {
+        if (!Number.isFinite(v)) return "?";
+        return v > 0 && v < 0.1 ? "<0.1" : String(Math.round(v * 10) / 10);
+      };
       const fmtDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[3]}.${m[2]}` : ""; };
       const wUsed = fmtPct(tp.weekly?.usedPercent);
       const wCap = fmtPct(tp.weekly?.limitPercent);
@@ -4747,7 +4750,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     const tp = payload?.tokenplan || {};
     let full, short, mini, label;
     if (tp.available && Number.isFinite(tp.weekly?.usedPercent) && Number.isFinite(tp.monthly?.usedPercent)) {
-      const tpFmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10)) : "?";
+      const tpFmtPct = (v) => v > 0 && v < 0.1 ? "<0.1" : String(Math.round(v * 10) / 10);
       const tpCls = (v) => (typeof v === "number" && v >= 85) ? "tokenplan-pill-pct-hot" : "tokenplan-pill-pct";
       const wPct = tpFmtPct(tp.weekly.usedPercent), mPct = tpFmtPct(tp.monthly.usedPercent);
       full = `<span class="tokenplan-pill-dot">●</span><span class="tokenplan-pill-name">Tokenplan</span><span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-label">нед.</span><span class="${tpCls(tp.weekly.usedPercent)}">${wPct}%</span><span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-label">мес.</span><span class="${tpCls(tp.monthly.usedPercent)}">${mPct}%</span>`;
@@ -4757,6 +4760,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       label = `Tokenplan · нед. ${wPct}% · мес. ${mPct}%`;
     } else {
       short = tp.error?.includes("401") || tp.error?.includes("Нет входа") ? "нужен вход" : "нет данных";
+      if (tp.error === "Нет активной подписки") short = "нет подписки";
       mini = short;
       full = `Tokenplan · ${short}`;
       label = full;

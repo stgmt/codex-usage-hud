@@ -25,6 +25,26 @@ def test_pill_disappears_in_settings_and_returns_with_composer():
         browser.close()
 
 
+def test_pill_distinguishes_first_charge_zero_and_missing_subscription():
+    # РИСК: проверяем разметку и подпись индикатора на фрагменте окна Codex.
+    script = read_renderer_template()
+    pill = script[script.index('function renderTokenplanPill('):script.index('function applyCurrentSessionPayload(')]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.set_content('<button><span data-field="requestLine"></span></button>')
+        page.add_script_tag(content=pill)
+        for value, expected in [(0, "0"), (100/15_000_000, "<0.1"), (0.0999, "<0.1"), (0.1, "0.1")]:
+            page.evaluate("v => renderTokenplanPill(document, {tokenplan:{available:true,weekly:{usedPercent:v},monthly:{usedPercent:v}}})", value)
+            assert page.locator("button").get_attribute("aria-label") == f"Tokenplan · нед. {expected}% · мес. {expected}%"
+            for size in ["full", "short", "mini"]:
+                assert page.locator(".tokenplan-" + size).text_content().count(expected + "%") == 2
+        page.evaluate("renderTokenplanPill(document, {tokenplan:{available:false,error:'Нет активной подписки'}})")
+        assert page.locator("button").get_attribute("aria-label") == "Tokenplan · нет подписки"
+        assert "%" not in page.locator("button").text_content()
+        browser.close()
+
+
 def test_pill_is_borderless_centered_and_clear_of_footer_neighbours():
     # РИСК: композер собран из кнопок-подложек, без настоящего Codex.
     script = read_renderer_template()
