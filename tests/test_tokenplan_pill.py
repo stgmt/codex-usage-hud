@@ -25,6 +25,26 @@ def test_pill_disappears_in_settings_and_returns_with_composer():
         browser.close()
 
 
+def test_pill_distinguishes_first_charge_zero_and_missing_subscription():
+    # РИСК: проверяем разметку и подпись индикатора на фрагменте окна Codex.
+    script = read_renderer_template()
+    pill = script[script.index('function renderTokenplanPill('):script.index('function applyCurrentSessionPayload(')]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.set_content('<button><span data-field="requestLine"></span></button>')
+        page.add_script_tag(content=pill)
+        for value, expected in [(0, "0"), (100/15_000_000, "<0.1"), (0.0999, "<0.1"), (0.1, "0.1")]:
+            page.evaluate("v => renderTokenplanPill(document, {tokenplan:{available:true,weekly:{usedPercent:v},monthly:{usedPercent:v}}})", value)
+            assert page.locator("button").get_attribute("aria-label") == f"Tokenplan · нед. {expected}% · мес. {expected}%"
+            for size in ["full", "short", "mini"]:
+                assert page.locator(".tokenplan-" + size).text_content().count(expected + "%") == 2
+        page.evaluate("renderTokenplanPill(document, {tokenplan:{available:false,error:'Нет активной подписки'}})")
+        assert page.locator("button").get_attribute("aria-label") == "Tokenplan · нет подписки"
+        assert "%" not in page.locator("button").text_content()
+        browser.close()
+
+
 def test_pill_is_borderless_centered_and_clear_of_footer_neighbours():
     # РИСК: композер собран из кнопок-подложек, без настоящего Codex.
     script = read_renderer_template()
@@ -153,6 +173,32 @@ def test_subscription_card_grows_outside_slot_without_moving_collapsed_pill():
             assert panel.evaluate('p=>getComputedStyle(p).overflow') == 'visible'
             panel.evaluate('p=>p.dataset.expanded="false"')
             assert panel.bounding_box()['width'] == 144 and panel.bounding_box()['x'] == left
+        browser.close()
+
+
+def test_header_title_and_collapse_arrow_use_the_same_theme_as_the_card():
+    # РИСК: передаём цвета темы напрямую, не подключаясь к окну Codex.
+    from codex_usage_hud.renderer_assets import layout_markup, layout_style
+
+    css = layout_style.TEXT.split('style.textContent = `', 1)[1].split('`;', 1)[0]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.set_content('<div class="composer-footer"></div><main id="hud"></main>')
+        page.add_style_tag(content=css.replace('${rootId}', 'hud').replace('${requestClass}', 'request'))
+        page.add_script_tag(content=layout_markup.TEXT + '''
+          const PANEL = {request:{className:'request'}}, composerBadgeEnabled=false;
+          document.querySelector('main').innerHTML=panelMarkup('request','','Tokenplan');
+        ''')
+        header = page.locator('.codex-usage-hud-panel-header')
+        for background, text in [('rgb(240, 240, 240)', 'rgb(25, 25, 25)'),
+                                 ('rgb(30, 30, 30)', 'rgb(239, 239, 239)')]:
+            page.locator('#hud').evaluate('''(root, [surface, text]) => {
+              root.style.setProperty('--codex-usage-hud-request-header-surface', surface);
+              root.style.setProperty('--codex-usage-hud-request-text', text);
+            }''', [background, text])
+            assert header.evaluate('n => getComputedStyle(n).backgroundColor') == background
+            assert header.locator('span').evaluate_all('nodes => nodes.map(n => getComputedStyle(n).color)') == [text, text]
         browser.close()
 
 

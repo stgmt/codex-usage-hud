@@ -17,10 +17,12 @@ import urllib.request
 from urllib.parse import urlsplit
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 _CACHE_TTL_SECONDS = 60.0
 _cache: dict[str, Any] = {"at": 0.0, "value": None}
+_cache_lock = Lock()
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -72,6 +74,8 @@ def _fetch(credential: dict[str, Any]) -> dict[str, Any]:
     with _gateway.open(request, timeout=8) as response:
         raw = json.loads(response.read().decode("utf-8"))
     account = raw.get("account") if isinstance(raw.get("account"), dict) else {}
+    if account.get("has_active_subscription") is False:
+        return _error("Нет активной подписки")
     return {
         "available": True,
         "plan": account.get("plan"),
@@ -88,25 +92,32 @@ def _error(message: str) -> dict[str, Any]:
 
 def tokenplan_snapshot() -> dict[str, Any]:
     """Return cached Tokenplan usage; never raises, never leaks the key."""
-    now = time.monotonic()
-    identity = None
+    with _cache_lock:
+        try:
+            path = _credential_path()
+            source = path.read_bytes()
+        except FileNotFoundError:
+            _cache.clear()
+            return _error("Нет входа в Tokenplan. Запустите установщик и подтвердите вход в браузере.")
+        except (OSError, ValueError):
+            _cache.clear()
+            return _error("Tokenplan: не удалось прочитать данные входа")
+        identity = (path, hashlib.sha256(source).digest())
+        if _cache.get("identity") != identity:
+            _cache.clear()
+        if (_cache.get("value") is not None
+                and time.monotonic() - _cache["at"] < _CACHE_TTL_SECONDS):
+            return dict(_cache["value"])
+        # A newer request, including a denial for the same key, supersedes
+        # this one. Do not hold the lock while waiting for the gateway.
+        request = object()
+        _cache.update(identity=identity, request=request)
     try:
-        path = _credential_path()
-        source = path.read_bytes()
-        identity = hashlib.sha256(source).digest()
-        cached = _cache.get("value")
-        if (cached is not None and _cache.get("identity") == identity
-                and now - float(_cache.get("at") or 0.0) < _CACHE_TTL_SECONDS):
-            return dict(cached)
         credential = json.loads(source)
         try:
             value = _fetch(credential)
         except ValueError:
             value = _error("Tokenplan: некорректный ответ шлюза")
-        if path.read_bytes() != source:
-            return _error("Tokenplan: вход изменился")
-    except FileNotFoundError:
-        value = _error("Нет входа в Tokenplan. Запустите установщик и подтвердите вход в браузере.")
     except urllib.error.HTTPError as error:
         error.close()
         if error.code == 401:
@@ -119,5 +130,15 @@ def tokenplan_snapshot() -> dict[str, Any]:
         value = _error("Tokenplan: повреждён файл учёта плагина")
     except Exception:
         value = _error("Tokenplan: не удалось получить usage")
-    _cache.update(at=now, value=value, identity=identity)
-    return dict(value)
+    with _cache_lock:
+        if _cache.get("request") is not request:
+            return _error("Tokenplan: запрос устарел")
+        try:
+            same_login = _credential_path() == path and path.read_bytes() == source
+        except (OSError, ValueError):
+            same_login = False
+        if not same_login:
+            _cache.clear()
+            return _error("Tokenplan: вход изменился")
+        _cache.update(at=time.monotonic(), value=value)
+        return dict(value)

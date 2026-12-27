@@ -572,7 +572,7 @@ def test_package_resource_inventory_is_complete_for_current_assets() -> None:
     actual = {
         path.relative_to(SRC.parent).as_posix()
         for path in (SRC / "assets").iterdir()
-        if path.is_file() and path.suffix.lower() in {".jpg", ".png"}
+        if path.is_file() and path.suffix.lower() in {".jpg", ".png", ".js", ".json"}
     }
     assert actual == set(inventory["resources"])
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
