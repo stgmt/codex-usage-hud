@@ -22,7 +22,7 @@ from .daemon import (
     configure_daemon_logging,
     hide_console_window,
 )
-from .instance_lock import HudAlreadyRunningError, HudInstanceLock
+from .instance_lock import HudAlreadyRunningError, HudInstanceLock, HudMutexBusyError
 from .runtime_diagnostics import append_renderer_diagnostic, attach_cli_logger_to_daemon_log
 from .session_activity import WindowsSessionLockMonitor
 from .windows_tray import ShutdownCoordinator, create_windows_tray
@@ -781,6 +781,23 @@ def run_daemon(
                     continue
                 _close_overlay_handoff(overlay_handoff)
                 return exit_code
+    except HudMutexBusyError:
+        # A Start menu launch can arrive while the first daemon is waiting
+        # for Desktop to return. The installer must still claim its own ticket.
+        if "TOKENPLAN_HUD_LAUNCH" in os.environ:
+            return 2
+        try:
+            if manager.snapshot().found:
+                return 0
+            if services.select_launch_port:
+                services.select_launch_port()
+            if services.launch(debugger=True):
+                return 0
+        except (OSError, RuntimeError, ProcessListenerError) as exc:
+            services.append_diagnostic(
+                "renderer_cdp_launch_failed", reason=str(exc), source="daemon-reopen",
+            )
+        return RENDERER_HUD_UNAVAILABLE
     except HudAlreadyRunningError as exc:
         print(f"codex-usage-hud: {exc}")
         return 2
