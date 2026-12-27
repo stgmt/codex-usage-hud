@@ -514,6 +514,7 @@ class BackgroundUsageStore:
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
+        self._last_revision = 0
         self.initialize()
 
     def _connect(self) -> sqlite3.Connection:
@@ -721,14 +722,28 @@ class BackgroundUsageStore:
             )
 
     def revision(self) -> int:
-        with closing(self._connect()) as connection:
-            row = connection.execute(
-                "SELECT value FROM metadata WHERE key='revision'"
-            ).fetchone()
+        # This is a refresh hint for local history. A busy writer must not
+        # block the renderer or prevent independent Tokenplan usage updates.
         try:
-            return int(row[0]) if row is not None else 0
+            with closing(self._connect()) as connection:
+                connection.execute("PRAGMA busy_timeout = 0")
+                row = connection.execute(
+                    "SELECT value FROM metadata WHERE key='revision'"
+                ).fetchone()
+        except sqlite3.OperationalError as exc:
+            code = getattr(exc, "sqlite_errorcode", 0) & 255
+            # SQLITE_BUSY (5) or SQLITE_LOCKED (6). Python 3.10 only
+            # supplies a message, sometimes followed by the table name.
+            if code in (5, 6) or (not code and str(exc).partition(":")[0] in (
+                "database is locked", "database table is locked", "database schema is locked",
+            )):
+                return self._last_revision
+            raise
+        try:
+            self._last_revision = int(row[0]) if row is not None else 0
         except (TypeError, ValueError):
-            return 0
+            self._last_revision = 0
+        return self._last_revision
 
     @staticmethod
     def _bump_revision(connection: sqlite3.Connection) -> None:
