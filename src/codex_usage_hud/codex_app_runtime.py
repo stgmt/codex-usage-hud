@@ -149,7 +149,10 @@ def is_codex_client_process(process_name: str, executable_path: str = "") -> boo
         return False
     stem = name[:-4] if name.endswith(".exe") else name
     if stem == "chatgpt":
-        return True
+        # Toolhelp first supplies only a name. The subsequent path audit
+        # must distinguish Codex from the separate ChatGPT Store package.
+        path = _normalized_windows_path(executable_path)
+        return "\\windowsapps\\" not in path or "\\windowsapps\\openai.codex_" in path
     if stem == "codex":
         return _is_known_codex_desktop_path(executable_path)
     return False

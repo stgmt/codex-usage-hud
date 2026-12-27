@@ -27,7 +27,7 @@ def test_audited_desktop_main_process_excludes_helpers(command, expected) -> Non
     assert app.is_codex_desktop_main_process(process) is expected
 
 
-def test_windows_process_audit_excludes_npm_cli(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_windows_process_audit_excludes_npm_cli_and_chatgpt_app(monkeypatch: pytest.MonkeyPatch) -> None:
     rows = [
         {
             "ProcessId": 11,
@@ -46,6 +46,12 @@ def test_windows_process_audit_excludes_npm_cli(monkeypatch: pytest.MonkeyPatch)
             "CommandLine": "ChatGPT.exe --remote-debugging-port=59629",
             "CreationDate": "20260812120130.119660+480",
         },
+        {
+            "ProcessId": 33,
+            "Name": "ChatGPT.exe",
+            "ExecutablePath": "C:/Program Files/WindowsApps/OpenAI.ChatGPT-Desktop_1.2.3.4_x64__example/app/ChatGPT.exe",
+            "CommandLine": "ChatGPT.exe",
+        },
     ]
     completed = SimpleNamespace(returncode=0, stdout=json.dumps(rows), stderr="")
     monkeypatch.setattr(app.sys, "platform", "win32")
@@ -55,6 +61,7 @@ def test_windows_process_audit_excludes_npm_cli(monkeypatch: pytest.MonkeyPatch)
     cli_pids = app.running_standalone_codex_cli_pids()
 
     assert [process.pid for process in desktop] == [22]
+    assert [process.pid for process in app.audited_running_codex_desktop_processes()] == [22]
     assert cli_pids == (11,)
     assert desktop[0].started_at == "2026-08-12T04:01:30.119660Z"
 

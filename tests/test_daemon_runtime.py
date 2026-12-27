@@ -4,6 +4,41 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from codex_usage_hud import daemon_runtime
+from codex_usage_hud import instance_lock
+
+
+def test_shortcut_reopens_desktop_while_the_windows_daemon_waits(monkeypatch):
+    # РИСК: занятый Windows-мьютекс и список процессов имитируются.
+    manager = MagicMock()
+    manager.snapshot.return_value.found = False
+    lock = MagicMock()
+    lock.__enter__.side_effect = instance_lock.HudMutexBusyError("existing HUD")
+    launch = MagicMock(return_value=True)
+    select_port = MagicMock(return_value=12345)
+    tray = MagicMock()
+    services = daemon_runtime.DaemonServices(
+        lock_factory=lambda: lock, manager_factory=lambda **kw: manager,
+        configure_logging=MagicMock(), attach_logger=MagicMock(), hide_console=MagicMock(),
+        launch=launch, select_launch_port=select_port, run_renderer=MagicMock(), create_tray=tray,
+    )
+    args = SimpleNamespace(daemon_poll_ms=1000)
+    monkeypatch.delenv("TOKENPLAN_HUD_LAUNCH", raising=False)
+    assert daemon_runtime.run_daemon(args, services=services) == 0
+    launch.assert_called_once_with(debugger=True)
+    select_port.assert_called_once_with()
+    tray.assert_not_called()
+    services.run_renderer.assert_not_called()
+
+    manager.snapshot.return_value.found = True
+    assert daemon_runtime.run_daemon(args, services=services) == 0
+    manager.snapshot.return_value.found = False
+    monkeypatch.setenv("TOKENPLAN_HUD_LAUNCH", "0" * 32)
+    assert daemon_runtime.run_daemon(args, services=services) == 2
+    monkeypatch.delenv("TOKENPLAN_HUD_LAUNCH")
+    lock.__enter__.side_effect = instance_lock.HudAlreadyRunningError("lock file only")
+    assert daemon_runtime.run_daemon(args, services=services) == 2
+    launch.assert_called_once_with(debugger=True)
+    select_port.assert_called_once_with()
 
 
 def test_daemon_startup_attaches_to_existing_desktop() -> None:

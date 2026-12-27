@@ -23,6 +23,10 @@ class HudAlreadyRunningError(RuntimeError):
     """Raised when another HUD instance owns the local runtime lock."""
 
 
+class HudMutexBusyError(HudAlreadyRunningError):
+    """The native Windows mutex is held, not just a leftover PID file."""
+
+
 def read_pid(path: Path) -> int | None:
     try:
         text = Path(path).read_text(encoding="utf-8").strip()
@@ -226,7 +230,7 @@ class HudInstanceLock:
                 raise OSError(error, "CreateMutexW failed")
             if error == ERROR_ALREADY_EXISTS:
                 kernel32.CloseHandle(wintypes.HANDLE(handle))
-                raise HudAlreadyRunningError(
+                raise HudMutexBusyError(
                     "codex-usage-hud is already running "
                     f"(mutex {self.mutex_name!r} exists). "
                     "Run `python -m codex_usage_hud --stop` to close it."
@@ -282,6 +286,7 @@ __all__ = [
     "HUD_MUTEX_NAME",
     "STILL_ACTIVE",
     "HudAlreadyRunningError",
+    "HudMutexBusyError",
     "HudInstanceLock",
     "process_exists",
     "read_pid",
