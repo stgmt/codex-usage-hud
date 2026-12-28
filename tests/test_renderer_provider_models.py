@@ -310,7 +310,15 @@ assert(prevented&&stopped,'Escape is handled before the parent application');
 ''')
 
 
-def test_custom_model_label_and_menu_follow_committed_fiber_and_provider():
+def test_custom_model_label_and_menu_follow_committed_fiber_and_provider(monkeypatch, tmp_path):
+    import json
+    from codex_usage_hud.core.parser import ParsedSession
+    from codex_usage_hud.renderer_payload_builder import payload_from_snapshot
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    payload = payload_from_snapshot(ParsedSession(status="waiting", model_provider="tokenplan")).to_json()
+    active = json.dumps(payload["activeSessionProvider"])
+
     factory = MODEL_PICKER.split('  const modelPickerDomain = ctx.domains.register(', 1)[0]
     run_js(r'''
 const assert=require('node:assert/strict');
@@ -360,6 +368,12 @@ listeners.click({type:'click',target:menu.children[0],preventDefault(){},stopPro
 assert.deepEqual(calls,[['glm-5.3-flash','low']]);
 payload.activeSessionProvider='other';liveProps.model='gpt-6.1-sol';liveProps.reasoningEffort='max';label.textContent='6.1 Sol';
 domain.apply();assert.equal(label.textContent,'6.1 Sol');assert.deepEqual(menu.children.map(n=>n.textContent),['6.1 Sol']);
+payload.settings.default_provider='openai';
+payload.activeSessionProvider=''' + active + r''';
+liveProps.model='external-model';liveProps.reasoningEffort='xhigh';domain.apply();
+assert.deepEqual(menu.children.map(n=>n.textContent),['6.1 Sol']);
+assert.equal(payload.activeSessionProvider,'tokenplan');
+assert.equal(label.textContent,'6.1 Sol');
 payload.activeSessionProvider='cheaprouter';liveProps.model='glm-5.3-flash';label.textContent='自定义';domain.apply();
 domain.dispose();assert.equal(label.textContent,'自定义');assert.equal(label.getAttribute('title'),null);
 assert.deepEqual(menu.children.map(n=>n.textContent),['6.1 Sol']);

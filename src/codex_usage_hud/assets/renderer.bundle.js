@@ -866,10 +866,15 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       return null;
     }
 
+    function activeProvider(payload) {
+      const settings = payload.settings || {};
+      return String(payload.activeSessionProvider || settings.default_provider || settings.app_provider || "").toLowerCase();
+    }
+
     function refreshProviderModels(selection) {
       const payload = ctx.state?.payload?.() || {};
       const settings = payload.settings || {};
-      const provider = String(payload.activeSessionProvider || settings.default_provider || settings.app_provider || "").toLowerCase();
+      const provider = activeProvider(payload);
       const entry = settings.provider_registry?.[provider] || {};
       const preferred = Array.isArray(entry.desktopModels)
         ? entry.desktopModels.map((model) => String(model || "").trim()).filter(Boolean)
@@ -1083,7 +1088,8 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       if (document.hidden) return;
       const selection = selectionContext();
       refreshProviderModels(selection);
-      patchModelLabel(selection);
+      const payload = ctx.state?.payload?.() || {};
+      patchModelLabel(activeProvider(payload) === "tokenplan" ? null : selection);
       const context = modelPickerContext();
       if (!models.length) return;
       if (context?.items?.length && typeof context.selectModel === "function") {
