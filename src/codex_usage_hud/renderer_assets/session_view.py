@@ -2120,68 +2120,41 @@ TEXT = r"""
     configureCopy(root, "topExecuting", details.executing || "", `点击复制${details.executingLabel || "当前活动"}\n${details.executing || ""}`, "executing");
   }
   function renderTokenplanPill(root, payload) {
-    const tp = payload?.tokenplan || {};
-    const whole = n => n > 0 && n < 1 ? "<1" : String(Math.floor(n));
-    const percent = n => (n > 99 && n < 100 ? ">99" : whole(n)) + "%";
-    const month = tp.monthly?.usedPercent;
-    const week = tp.weekly?.usedPercent;
-    let full, short, mini, tiny, label, link = "";
-    if (tp.available && tp.billingSource === "wallet" && Number.isFinite(tp.walletUnits) && tp.walletUnits >= 0) {
-      const units = tp.walletUnits;
-      tiny = whole(units);
-      short = mini = tiny + " ед.";
-      full = "Кошелёк " + tiny + " ед.";
-      label = "В кошельке осталось " + tiny + " ед.";
-    } else if (tp.available && Number.isFinite(month) && month >= 0 && Number.isFinite(week) && week >= 0) {
-      const left = percent(Math.max(0, 100 - month));
-      full = "Осталось " + left;
-      short = "Ост. " + left;
-      mini = short;
-      tiny = left;
-      label = "Осталось " + left + " месячного бюджета. За последние 7 дней потрачено " + percent(week) + " месячного бюджета.";
-    } else if (tp.error === "Нет активной подписки") {
-      // A server without wallet data cannot tell us whether the user has funds.
-      full = "Проверить баланс ↗";
-      short = mini = "Баланс ↗";
-      tiny = "↗";
-      label = "Проверить баланс в личном кабинете. Нет активной подписки.";
-      link = "https://tokenplan.aipomogator.ru/wallet";
-    } else if (tp.error?.includes("401")) {
-      full = "Войти через установщик";
-      short = mini = "Вход заново";
-      tiny = "Вход";
-      label = "Закройте Codex, запустите установщик Tokenplan и подтвердите вход в браузере.";
-    } else if (tp.error?.includes("Нет входа") || tp.error?.includes("данные входа") || tp.error?.includes("файл учёта")) {
-      full = "Восстановить вход ↗";
-      short = mini = "Помощь ↗";
-      tiny = "↗";
-      label = "Восстановите подключение с поддержкой Tokenplan.";
-      link = "https://tokenplan.aipomogator.ru/";
-    } else {
-      full = short = mini = tp.error?.includes("недоступен") ? "Нет связи" : "Нет данных";
-      label = full;
-      tiny = "—";
-    }
-    const node = root.querySelector('[data-field="requestLine"]');
-    if (!node) return;
-    const main = node.closest(".codex-usage-hud-main");
-    const status = "Tokenplan · " + label;
-    if (main.getAttribute("aria-label") === status && node.firstChild) return;
-    if (link) main.setAttribute("href", link);
-    else main.removeAttribute("href");
-    main.setAttribute("aria-label", status);
-    main.setAttribute("role", link ? "link" : "status");
-    const item = (size, name, value) => {
-      const span = document.createElement("span");
-      span.className = "tokenplan-" + size;
-      const brand = document.createElement("span");
-      brand.className = "tokenplan-pill-name";
-      brand.textContent = name;
-      span.append(brand, (size === "tiny" ? " " : " · ") + value);
-      if (size === "tiny") span.style.setProperty("--tokenplan-chars", String(span.textContent.length));
-      return span;
+    const line = root.querySelector('[data-field="requestLine"]');
+    if (!line) return;
+    const panel = line.closest('[data-panel="request"]');
+    const usage = payload?.tokenplan;
+    const inactive = usage?.error === "Нет подписки";
+    const percent = value => {
+      if (!usage?.available || !Number.isFinite(value) || value < 0) return "—";
+      return value > 0 && value < 1 ? "<1%" : Math.floor(value) + "%";
     };
-    node.replaceChildren(item("full", "Tokenplan", full), item("short", "Tokenplan", short), item("mini", "TP", mini), item("tiny", "TP", tiny));
+    const week = percent(usage?.weekly?.usedPercent);
+    const monthly = usage?.monthly?.usedPercent;
+    const exhausted = usage?.available && Number.isFinite(monthly) && monthly >= 100;
+    const month = exhausted ? "100% !" : percent(monthly);
+    const label = inactive ? "Нет подписки"
+      : "Расход месячного бюджета за последние 7 дней " + week + ", за месяц " + month;
+    if (panel.getAttribute("aria-label") === label && line.firstChild) return;
+    panel.setAttribute("aria-label", label);
+    if (inactive) {
+      line.textContent = label;
+      return;
+    }
+    const metric = (name, value) => {
+      const item = document.createElement("span");
+      item.className = "tokenplan-metric";
+      const amount = document.createElement("span");
+      amount.textContent = value;
+      item.append(name + " ", amount);
+      return item;
+    };
+    const divider = document.createElement("span");
+    divider.className = "tokenplan-divider";
+    divider.textContent = " · ";
+    const monthlyItem = metric("mo", month);
+    if (exhausted) monthlyItem.dataset.exhausted = "true";
+    line.replaceChildren(metric("week", week), divider, monthlyItem);
   }
   function applyCurrentSessionPayload(root, payload) {
     setText(root, "topLine", "Tokenplan");

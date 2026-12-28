@@ -1484,7 +1484,7 @@ TEXT = r"""
             max-width: 100%;
             grid-template-columns: minmax(0, 1fr) !important;
             min-width: 0 !important;
-            justify-items: center;
+            justify-items: end;
             align-items: center;
             height: 100%;
             padding: 0;
@@ -1497,68 +1497,60 @@ TEXT = r"""
             cursor: default;
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-main {
-            background: transparent;
-            color: inherit;
-            font: 500 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+            box-sizing: border-box;
+            background: rgb(0 0 0 / 18%);
+            color: var(--tp-ink, var(--codex-usage-hud-text, inherit));
+            font-family: var(--tp-family, system-ui);
+            font-size: var(--tp-size, 13px);
+            font-weight: var(--tp-weight, 400);
+            line-height: var(--tp-height, 1.3);
+            letter-spacing: var(--tp-spacing, normal);
             display: inline-flex;
             justify-content: center;
             align-items: center;
             height: 100%;
             min-width: 0;
             max-width: 100%;
-            padding: 0 2px;
-            border: none;
-            border-radius: 6px;
-            text-decoration: none;
+            padding: 0 11px;
+            border: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+            border-radius: 7px;
             cursor: default;
           }
-          #${rootId} [data-panel="request"] .codex-usage-hud-main[href] {
-            cursor: pointer;
-          }
-          #${rootId} [data-panel="request"] .codex-usage-hud-main[href]:hover {
-            background: color-mix(in srgb, currentColor 8%, transparent);
-            text-decoration: underline;
-          }
-          #${rootId} [data-panel="request"] .codex-usage-hud-main:focus-visible {
-            outline: 2px solid currentColor;
-            outline-offset: -2px;
+          #${rootId}[data-theme-variant="light"] [data-panel="request"] .codex-usage-hud-main {
+            background: rgb(0 0 0 / 4%);
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-line {
             color: inherit;
             font: inherit;
-            font-variant-numeric: tabular-nums;
+            letter-spacing: inherit;
             text-align: center;
             white-space: nowrap;
             min-width: 0;
-            overflow: hidden;
-            text-overflow: ellipsis;
           }
+          #${rootId} .tokenplan-divider { margin-inline: .22em; }
+          #${rootId} .tokenplan-metric > span { font-variant-numeric: tabular-nums; }
+          #${rootId} .tokenplan-metric[data-exhausted] { color: #ff6868; }
+          #${rootId}[data-theme-variant="light"] .tokenplan-metric[data-exhausted] { color: #b3202b; }
           #${rootId} [data-panel="request"] [data-composer-badge],
           #${rootId} [data-panel="request"] [data-field="outputSpeed"] {
             display: none !important;
           }
-          #${rootId} .tokenplan-pill-name { font: inherit; font-weight: 650; }
-          #${rootId} .tokenplan-full { display: inline; }
-          #${rootId} .tokenplan-short, #${rootId} .tokenplan-mini, #${rootId} .tokenplan-tiny { display: none; }
-          @container tokenplan-slot (width < 240px) {
-            #${rootId} .tokenplan-full { display: none; }
-            #${rootId} .tokenplan-short { display: inline; }
-          }
-          @container tokenplan-slot (width < 190px) {
-            #${rootId} .tokenplan-short { display: none; }
-            #${rootId} .tokenplan-mini { display: inline; }
-          }
-          @container tokenplan-slot (width < 116px) {
-            #${rootId} .tokenplan-mini { display: none; }
-            #${rootId} [data-panel="request"] .codex-usage-hud-main { padding: 0; }
-            #${rootId} .tokenplan-tiny {
-              display: inline;
-              font: inherit;
-              /* Fit the TP mark and the entire amount without measuring the DOM on resize. */
-              font-size: min(11px, calc(170cqi / max(10, var(--tokenplan-chars))));
-              font-variant-numeric: tabular-nums;
-              letter-spacing: -0.02em;
+          @container tokenplan-slot (width < 198px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-main {
+              padding: 0 4px;
+              font-size: min(var(--tp-size, 13px), 8cqi);
             }
+            #${rootId} .tokenplan-divider { margin-inline: 0; }
+          }
+          @container tokenplan-slot (width < 130px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-main {
+              padding: 0 2px;
+              font-size: min(var(--tp-size, 13px), 12px, 16cqi);
+              line-height: 15px;
+            }
+            #${rootId} [data-panel="request"] .codex-usage-hud-line { white-space: normal; }
+            #${rootId} .tokenplan-metric { display: block; white-space: nowrap; }
+            #${rootId} .tokenplan-divider { display: none; }
           }
           #${rootId} .codex-usage-hud-budget-rails {
             display: grid;

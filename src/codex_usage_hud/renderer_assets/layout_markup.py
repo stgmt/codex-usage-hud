@@ -36,9 +36,9 @@ TEXT = r"""
         return `
           <div class="codex-usage-hud-panel ${PANEL[name].className}" data-panel="${name}" data-expanded="false" role="status" aria-live="polite" aria-atomic="true">
             <div class="codex-usage-hud-collapsed" data-has-settings="false" data-has-badge="false" data-notification-visible="false">
-              <a class="codex-usage-hud-main" target="_blank" rel="noopener noreferrer">
+              <span class="codex-usage-hud-main">
                 <span class="codex-usage-hud-line" data-field="requestLine"></span>
-              </a>
+              </span>
               <span class="codex-usage-hud-output-speed" data-field="outputSpeed" hidden><span data-field="outputSpeedValue"></span><span class="codex-usage-hud-speed-icon" data-field="outputSpeedIcon" role="img"></span></span>
             </div>
           </div>

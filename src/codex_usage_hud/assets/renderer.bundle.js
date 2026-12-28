@@ -4730,68 +4730,41 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     configureCopy(root, "topExecuting", details.executing || "", `点击复制${details.executingLabel || "当前活动"}\n${details.executing || ""}`, "executing");
   }
   function renderTokenplanPill(root, payload) {
-    const tp = payload?.tokenplan || {};
-    const whole = n => n > 0 && n < 1 ? "<1" : String(Math.floor(n));
-    const percent = n => (n > 99 && n < 100 ? ">99" : whole(n)) + "%";
-    const month = tp.monthly?.usedPercent;
-    const week = tp.weekly?.usedPercent;
-    let full, short, mini, tiny, label, link = "";
-    if (tp.available && tp.billingSource === "wallet" && Number.isFinite(tp.walletUnits) && tp.walletUnits >= 0) {
-      const units = tp.walletUnits;
-      tiny = whole(units);
-      short = mini = tiny + " ед.";
-      full = "Кошелёк " + tiny + " ед.";
-      label = "В кошельке осталось " + tiny + " ед.";
-    } else if (tp.available && Number.isFinite(month) && month >= 0 && Number.isFinite(week) && week >= 0) {
-      const left = percent(Math.max(0, 100 - month));
-      full = "Осталось " + left;
-      short = "Ост. " + left;
-      mini = short;
-      tiny = left;
-      label = "Осталось " + left + " месячного бюджета. За последние 7 дней потрачено " + percent(week) + " месячного бюджета.";
-    } else if (tp.error === "Нет активной подписки") {
-      // A server without wallet data cannot tell us whether the user has funds.
-      full = "Проверить баланс ↗";
-      short = mini = "Баланс ↗";
-      tiny = "↗";
-      label = "Проверить баланс в личном кабинете. Нет активной подписки.";
-      link = "https://tokenplan.aipomogator.ru/wallet";
-    } else if (tp.error?.includes("401")) {
-      full = "Войти через установщик";
-      short = mini = "Вход заново";
-      tiny = "Вход";
-      label = "Закройте Codex, запустите установщик Tokenplan и подтвердите вход в браузере.";
-    } else if (tp.error?.includes("Нет входа") || tp.error?.includes("данные входа") || tp.error?.includes("файл учёта")) {
-      full = "Восстановить вход ↗";
-      short = mini = "Помощь ↗";
-      tiny = "↗";
-      label = "Восстановите подключение с поддержкой Tokenplan.";
-      link = "https://tokenplan.aipomogator.ru/";
-    } else {
-      full = short = mini = tp.error?.includes("недоступен") ? "Нет связи" : "Нет данных";
-      label = full;
-      tiny = "—";
-    }
-    const node = root.querySelector('[data-field="requestLine"]');
-    if (!node) return;
-    const main = node.closest(".codex-usage-hud-main");
-    const status = "Tokenplan · " + label;
-    if (main.getAttribute("aria-label") === status && node.firstChild) return;
-    if (link) main.setAttribute("href", link);
-    else main.removeAttribute("href");
-    main.setAttribute("aria-label", status);
-    main.setAttribute("role", link ? "link" : "status");
-    const item = (size, name, value) => {
-      const span = document.createElement("span");
-      span.className = "tokenplan-" + size;
-      const brand = document.createElement("span");
-      brand.className = "tokenplan-pill-name";
-      brand.textContent = name;
-      span.append(brand, (size === "tiny" ? " " : " · ") + value);
-      if (size === "tiny") span.style.setProperty("--tokenplan-chars", String(span.textContent.length));
-      return span;
+    const line = root.querySelector('[data-field="requestLine"]');
+    if (!line) return;
+    const panel = line.closest('[data-panel="request"]');
+    const usage = payload?.tokenplan;
+    const inactive = usage?.error === "Нет подписки";
+    const percent = value => {
+      if (!usage?.available || !Number.isFinite(value) || value < 0) return "—";
+      return value > 0 && value < 1 ? "<1%" : Math.floor(value) + "%";
     };
-    node.replaceChildren(item("full", "Tokenplan", full), item("short", "Tokenplan", short), item("mini", "TP", mini), item("tiny", "TP", tiny));
+    const week = percent(usage?.weekly?.usedPercent);
+    const monthly = usage?.monthly?.usedPercent;
+    const exhausted = usage?.available && Number.isFinite(monthly) && monthly >= 100;
+    const month = exhausted ? "100% !" : percent(monthly);
+    const label = inactive ? "Нет подписки"
+      : "Расход месячного бюджета за последние 7 дней " + week + ", за месяц " + month;
+    if (panel.getAttribute("aria-label") === label && line.firstChild) return;
+    panel.setAttribute("aria-label", label);
+    if (inactive) {
+      line.textContent = label;
+      return;
+    }
+    const metric = (name, value) => {
+      const item = document.createElement("span");
+      item.className = "tokenplan-metric";
+      const amount = document.createElement("span");
+      amount.textContent = value;
+      item.append(name + " ", amount);
+      return item;
+    };
+    const divider = document.createElement("span");
+    divider.className = "tokenplan-divider";
+    divider.textContent = " · ";
+    const monthlyItem = metric("mo", month);
+    if (exhausted) monthlyItem.dataset.exhausted = "true";
+    line.replaceChildren(metric("week", week), divider, monthlyItem);
   }
   function applyCurrentSessionPayload(root, payload) {
     setText(root, "topLine", "Tokenplan");
@@ -20716,7 +20689,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             max-width: 100%;
             grid-template-columns: minmax(0, 1fr) !important;
             min-width: 0 !important;
-            justify-items: center;
+            justify-items: end;
             align-items: center;
             height: 100%;
             padding: 0;
@@ -20729,68 +20702,60 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             cursor: default;
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-main {
-            background: transparent;
-            color: inherit;
-            font: 500 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+            box-sizing: border-box;
+            background: rgb(0 0 0 / 18%);
+            color: var(--tp-ink, var(--codex-usage-hud-text, inherit));
+            font-family: var(--tp-family, system-ui);
+            font-size: var(--tp-size, 13px);
+            font-weight: var(--tp-weight, 400);
+            line-height: var(--tp-height, 1.3);
+            letter-spacing: var(--tp-spacing, normal);
             display: inline-flex;
             justify-content: center;
             align-items: center;
             height: 100%;
             min-width: 0;
             max-width: 100%;
-            padding: 0 2px;
-            border: none;
-            border-radius: 6px;
-            text-decoration: none;
+            padding: 0 11px;
+            border: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+            border-radius: 7px;
             cursor: default;
           }
-          #${rootId} [data-panel="request"] .codex-usage-hud-main[href] {
-            cursor: pointer;
-          }
-          #${rootId} [data-panel="request"] .codex-usage-hud-main[href]:hover {
-            background: color-mix(in srgb, currentColor 8%, transparent);
-            text-decoration: underline;
-          }
-          #${rootId} [data-panel="request"] .codex-usage-hud-main:focus-visible {
-            outline: 2px solid currentColor;
-            outline-offset: -2px;
+          #${rootId}[data-theme-variant="light"] [data-panel="request"] .codex-usage-hud-main {
+            background: rgb(0 0 0 / 4%);
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-line {
             color: inherit;
             font: inherit;
-            font-variant-numeric: tabular-nums;
+            letter-spacing: inherit;
             text-align: center;
             white-space: nowrap;
             min-width: 0;
-            overflow: hidden;
-            text-overflow: ellipsis;
           }
+          #${rootId} .tokenplan-divider { margin-inline: .22em; }
+          #${rootId} .tokenplan-metric > span { font-variant-numeric: tabular-nums; }
+          #${rootId} .tokenplan-metric[data-exhausted] { color: #ff6868; }
+          #${rootId}[data-theme-variant="light"] .tokenplan-metric[data-exhausted] { color: #b3202b; }
           #${rootId} [data-panel="request"] [data-composer-badge],
           #${rootId} [data-panel="request"] [data-field="outputSpeed"] {
             display: none !important;
           }
-          #${rootId} .tokenplan-pill-name { font: inherit; font-weight: 650; }
-          #${rootId} .tokenplan-full { display: inline; }
-          #${rootId} .tokenplan-short, #${rootId} .tokenplan-mini, #${rootId} .tokenplan-tiny { display: none; }
-          @container tokenplan-slot (width < 240px) {
-            #${rootId} .tokenplan-full { display: none; }
-            #${rootId} .tokenplan-short { display: inline; }
-          }
-          @container tokenplan-slot (width < 190px) {
-            #${rootId} .tokenplan-short { display: none; }
-            #${rootId} .tokenplan-mini { display: inline; }
-          }
-          @container tokenplan-slot (width < 116px) {
-            #${rootId} .tokenplan-mini { display: none; }
-            #${rootId} [data-panel="request"] .codex-usage-hud-main { padding: 0; }
-            #${rootId} .tokenplan-tiny {
-              display: inline;
-              font: inherit;
-              /* Fit the TP mark and the entire amount without measuring the DOM on resize. */
-              font-size: min(11px, calc(170cqi / max(10, var(--tokenplan-chars))));
-              font-variant-numeric: tabular-nums;
-              letter-spacing: -0.02em;
+          @container tokenplan-slot (width < 198px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-main {
+              padding: 0 4px;
+              font-size: min(var(--tp-size, 13px), 8cqi);
             }
+            #${rootId} .tokenplan-divider { margin-inline: 0; }
+          }
+          @container tokenplan-slot (width < 130px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-main {
+              padding: 0 2px;
+              font-size: min(var(--tp-size, 13px), 12px, 16cqi);
+              line-height: 15px;
+            }
+            #${rootId} [data-panel="request"] .codex-usage-hud-line { white-space: normal; }
+            #${rootId} .tokenplan-metric { display: block; white-space: nowrap; }
+            #${rootId} .tokenplan-divider { display: none; }
           }
           #${rootId} .codex-usage-hud-budget-rails {
             display: grid;
@@ -27196,9 +27161,9 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
         return `
           <div class="codex-usage-hud-panel ${PANEL[name].className}" data-panel="${name}" data-expanded="false" role="status" aria-live="polite" aria-atomic="true">
             <div class="codex-usage-hud-collapsed" data-has-settings="false" data-has-badge="false" data-notification-visible="false">
-              <a class="codex-usage-hud-main" target="_blank" rel="noopener noreferrer">
+              <span class="codex-usage-hud-main">
                 <span class="codex-usage-hud-line" data-field="requestLine"></span>
-              </a>
+              </span>
               <span class="codex-usage-hud-output-speed" data-field="outputSpeed" hidden><span data-field="outputSpeedValue"></span><span class="codex-usage-hud-speed-icon" data-field="outputSpeedIcon" role="img"></span></span>
             </div>
           </div>
@@ -28533,6 +28498,25 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
         return { left, top, width };
       }
 
+      // The HUD is mounted under body, outside the native composer's font cascade.
+      function syncComposerType(panel, anchor) {
+        const composer = composerElement();
+        if (!composer) return;
+        const trigger = modelPickerDomain.selectionContext()?.trigger ||
+          Array.from(composer.querySelectorAll("button, [role='button']")).find(node =>
+            visible(node) && node.textContent.trim() && node.getBoundingClientRect().left >= anchor.left + anchor.width - 1
+          );
+        const label = trigger?.querySelector("span.truncate.whitespace-nowrap") || trigger || composer;
+        const style = getComputedStyle(label);
+        for (const [name, value] of Object.entries({
+          family: style.fontFamily, size: style.fontSize, weight: style.fontWeight,
+          height: style.lineHeight, spacing: style.letterSpacing, ink: style.color,
+        })) {
+          const key = "--tp-" + name;
+          if (panel.style.getPropertyValue(key) !== value) panel.style.setProperty(key, value);
+        }
+      }
+
       function syncPosition(names = Object.keys(PANEL), { forceAutoFit = false } = {}) {
         if (!runtimeIsCurrent() || !ctx.lifecycle.active()) return;
         if (document.hidden || layoutGeometryFrozen()) return;
@@ -28590,6 +28574,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             }
           }
           applyRect(panel, left, top, width, height);
+          if (name === "request") syncComposerType(panel, anchor);
           if (name === "top") {
             // Keep clipped progress labels readable inside the fixed title slot.
             const layout = budgetDomain.measureCollapsedProgressStrip(

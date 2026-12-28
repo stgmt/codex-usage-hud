@@ -58,6 +58,7 @@ TEXT = r"""
             }
           }
           applyRect(panel, left, top, width, height);
+          if (name === "request") syncComposerType(panel, anchor);
           if (name === "top") {
             // Keep clipped progress labels readable inside the fixed title slot.
             const layout = budgetDomain.measureCollapsedProgressStrip(

@@ -85,7 +85,7 @@ def test_no_active_subscription_hides_placeholder_dates_and_usage(credential_hom
     }).encode())
     with patch.object(tokenplan_usage._gateway, "open", return_value=response):
         snapshot = tokenplan_usage.tokenplan_snapshot()
-    assert snapshot == {"available": False, "error": "Нет активной подписки"}
+    assert snapshot == {"available": False, "error": "Нет подписки"}
 
 
 def test_snapshot_parses_gateway_usage_without_leaking_key(credential_home):
@@ -186,18 +186,15 @@ def test_usage_never_follows_a_redirect(credential_home, monkeypatch):
                 thread.join()
 
 
-def test_wallet_only_when_confirmed_for_this_device(credential_home):
-    for source, units, accepted in [
-        ("wallet", 0, True), ("wallet", 199.969028, True),
-        ("subscription", 1, False), (None, 42, False), ("wallet", True, False),
-        ("wallet", -1, False), ("wallet", "123", False), ("wallet", None, False),
-    ]:
-        response = _FakeResponse(json.dumps({"account": {"has_active_subscription": False,
-            "billing_source": source, "wallet_units": units}}).encode())
-        tokenplan_usage._cache.clear()
-        with patch.object(tokenplan_usage._gateway, "open", return_value=response):
-            snapshot = tokenplan_usage.tokenplan_snapshot()
-        if accepted:
-            assert snapshot == {"available": True, "billingSource": "wallet", "walletUnits": units}
-        else:
-            assert not snapshot["available"] and "walletUnits" not in snapshot
+def test_no_subscription_with_null_windows_clears_the_previous_profile(credential_home):
+    payload = {"account": {"has_active_subscription": False}, "weekly": None, "monthly": None}
+    response = _FakeResponse(json.dumps(payload).encode())
+    with patch.object(tokenplan_usage._gateway, "open", return_value=response):
+        assert tokenplan_usage.tokenplan_snapshot() == {"available": False, "error": "Нет подписки"}
+
+
+def test_inactive_subscription_ignores_obsolete_account_fields(credential_home):
+    response = _FakeResponse(json.dumps({"account": {"has_active_subscription": False,
+        "billing_source": "wallet", "wallet_units": 199.969028}}).encode())
+    with patch.object(tokenplan_usage._gateway, "open", return_value=response):
+        assert tokenplan_usage.tokenplan_snapshot() == {"available": False, "error": "Нет подписки"}
