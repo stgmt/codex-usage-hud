@@ -880,6 +880,12 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       if (signature === catalogSignature) return;
       catalogSignature = signature;
       removeSyntheticItems();
+      // Tokenplan entries are owned by the authenticated model/list response.
+      // Never synthesize a model or effort from the previously active chat.
+      if (provider === "tokenplan") {
+        models = [];
+        return;
+      }
       models = catalogModels.slice();
       for (const model of [...preferred, current]) {
         if (!model || models.some((item) => item.model === model)) continue;
@@ -4719,21 +4725,19 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
   }
   function renderTokenplanPill(root, payload) {
     const tp = payload?.tokenplan || {};
-    const decimal = (n, digits) => Number(n.toFixed(digits)).toString().replace(".", ",");
-    const percent = n => n > 0 && n < 0.1 ? "<0,1%" :
-      n > 99.9 && n < 100 ? ">99,9%" : decimal(n, 1) + "%";
+    const whole = n => n > 0 && n < 1 ? "<1" : String(Math.floor(n));
+    const percent = n => (n > 99 && n < 100 ? ">99" : whole(n)) + "%";
     const month = tp.monthly?.usedPercent;
     const week = tp.weekly?.usedPercent;
     let full, short, mini, tiny, label, link = "";
     if (tp.available && tp.billingSource === "wallet" && Number.isFinite(tp.walletUnits) && tp.walletUnits >= 0) {
       const units = tp.walletUnits;
-      const exact = units > 0 && units < 0.000001 ? "<0,000001" : decimal(units, 6);
-      tiny = units > 0 && units < 0.01 ? "<0,01" : decimal(units, 2);
+      tiny = whole(units);
       short = mini = tiny + " ед.";
-      full = "Кошелёк " + exact + " ед.";
-      label = "В кошельке осталось " + exact + " ед.";
+      full = "Кошелёк " + tiny + " ед.";
+      label = "В кошельке осталось " + tiny + " ед.";
     } else if (tp.available && Number.isFinite(month) && month >= 0 && Number.isFinite(week) && week >= 0) {
-      const left = percent(Number(Math.max(0, 100 - month).toFixed(10)));
+      const left = percent(Math.max(0, 100 - month));
       full = "Осталось " + left;
       short = "Ост. " + left;
       mini = short;

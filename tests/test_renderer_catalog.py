@@ -89,3 +89,9 @@ def test_catalog_boot_script_and_compatibility_wrapper_match() -> None:
     assert "__CODEX_MODEL_PICKER_CATALOG__" not in owner_script
     assert '"model":"gpt-test"' in owner_script
     assert renderer_domains.RENDERER_HUD_SCRIPT == renderer_catalog.RENDERER_HUD_SCRIPT
+
+def test_tokenplan_snapshot_cannot_repopulate_the_picker(tmp_path: Path, monkeypatch) -> None:
+    snapshot = tmp_path / "tokenplan" / "models.json"
+    monkeypatch.setenv(renderer_catalog.MODEL_CATALOG_JSON_ENV, str(snapshot))
+    monkeypatch.setattr(renderer_catalog, "configured_model_catalog_path", lambda: snapshot)
+    assert snapshot not in renderer_catalog.model_catalog_candidate_paths()

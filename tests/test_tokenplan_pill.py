@@ -34,8 +34,8 @@ def test_remaining_percent_and_rolling_week_never_imply_a_reset():
         page = browser.new_page()
         page.set_content('<a class="codex-usage-hud-main"><span data-field="requestLine"></span></a>')
         page.add_script_tag(content=pill)
-        for value, expected in [(0, "100%"), (0.09636667, ">99,9%"), (0.1, "99,9%"), (40, "60%"),
-                                (85, "15%"), (99.9, "0,1%"), (99.96, "<0,1%"), (100, "0%"), (101, "0%")]:
+        for value, expected in [(0, "100%"), (0.09636667, ">99%"), (0.1, ">99%"), (40, "60%"),
+                                (85, "15%"), (99.9, "<1%"), (99.96, "<1%"), (100, "0%"), (101, "0%")]:
             page.evaluate("v => renderTokenplanPill(document, {tokenplan:{available:true,weekly:{usedPercent:20,limitPercent:50},monthly:{usedPercent:v}}})", value)
             assert page.locator("a").get_attribute("aria-label") == (
                 f"Tokenplan · Осталось {expected} месячного бюджета. За последние 7 дней потрачено 20% месячного бюджета.")
@@ -164,13 +164,12 @@ def test_tiny_pill_keeps_brand_and_changing_balance_in_both_themes():
             page.emulate_media(color_scheme=theme)
             for width in (54, 64, 72, 120, 240, 320):
                 page.locator('[data-panel]').evaluate('(n,w) => n.style.width = w + "px"', width)
-                for units, exact, compact in [
-                    (1000.02, "1000,02", "1000,02"), (1000.01, "1000,01", "1000,01"),
-                    (199.97, "199,97", "199,97"), (199.969028, "199,969028", "199,97"),
-                    (199.968942, "199,968942", "199,97"), (10000.01, "10000,01", "10000,01"),
-                    (0.000001, "0,000001", "<0,01"), (0.0000001, "<0,000001", "<0,01"),
-                    (None, "60%", "60%"),
+                for units, exact in [
+                    (1000.02, "1000"), (1000.01, "1000"), (1000, "1000"), (999.99999, "999"),
+                    (199.969028, "199"), (199.968942, "199"), (10000.01, "10000"),
+                    (0.000001, "<1"), (0.99, "<1"), (0, "0"), (None, "60%"),
                 ]:
+                    compact = exact
                     if units is None:
                         data = {"available": True, "weekly": {"usedPercent": 20}, "monthly": {"usedPercent": 40}}
                         expected = "Tokenplan · Осталось " + exact if width >= 240 else "TP · Ост. " + compact
@@ -181,6 +180,9 @@ def test_tiny_pill_keeps_brand_and_changing_balance_in_both_themes():
                         expected = "TP " + compact
                     page.evaluate("tp => renderTokenplanPill(document, {tokenplan: tp})", data)
                     assert line.inner_text() == expected, (theme, width, units)
+                    label = line.locator("..").get_attribute("aria-label") or ""
+                    if units is not None:
+                        assert label == f"Tokenplan · В кошельке осталось {exact} ед."
                     assert line.locator(".tokenplan-pill-name:visible").inner_text() == expected.split()[0]
                     assert line.evaluate('''n => {
                       const range = document.createRange();
@@ -202,7 +204,7 @@ def test_no_stale_amount_or_action_after_identity_switch():
         page.add_script_tag(content=pill)
         main = page.locator("a")
         for data, expected, link in [
-            ({"available": True, "billingSource": "wallet", "walletUnits": 199.969028}, "Кошелёк 199,969028 ед.", None),
+            ({"available": True, "billingSource": "wallet", "walletUnits": 199.969028}, "Кошелёк 199 ед.", None),
             ({"error": "Нет активной подписки"}, "Проверить баланс", "https://tokenplan.aipomogator.ru/wallet"),
             ({"error": "Tokenplan: ключ отклонён (401)"}, "Войти через установщик", None),
             ({"error": "Tokenplan: шлюз недоступен"}, "Нет связи", None),

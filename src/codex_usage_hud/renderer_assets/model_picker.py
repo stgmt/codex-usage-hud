@@ -141,6 +141,12 @@ TEXT = r"""
       if (signature === catalogSignature) return;
       catalogSignature = signature;
       removeSyntheticItems();
+      // Tokenplan entries are owned by the authenticated model/list response.
+      // Never synthesize a model or effort from the previously active chat.
+      if (provider === "tokenplan") {
+        models = [];
+        return;
+      }
       models = catalogModels.slice();
       for (const model of [...preferred, current]) {
         if (!model || models.some((item) => item.model === model)) continue;
