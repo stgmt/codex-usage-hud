@@ -67,7 +67,6 @@ def _fetch(credential: dict[str, Any]) -> dict[str, Any]:
         base + "/api/client/usage",
         headers={
             "Accept": "application/json",
-            "X-Tokenplan-Usage-View": "remaining",
             "User-Agent": "codex-usage-hud-tokenplan/1.0",
         },
     )
@@ -76,11 +75,7 @@ def _fetch(credential: dict[str, Any]) -> dict[str, Any]:
         raw = json.loads(response.read().decode("utf-8"))
     account = raw.get("account") if isinstance(raw.get("account"), dict) else {}
     if account.get("has_active_subscription") is False:
-        units = account.get("wallet_units")
-        if (account.get("billing_source") == "wallet" and type(units) in (float, int)
-                and math.isfinite(units) and units >= 0):
-            return {"available": True, "billingSource": "wallet", "walletUnits": units}
-        return _error("Нет активной подписки")
+        return _error("Нет подписки")
     return {
         "available": True,
         "plan": account.get("plan"),

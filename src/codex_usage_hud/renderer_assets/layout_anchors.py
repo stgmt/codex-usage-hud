@@ -867,6 +867,25 @@ TEXT = r"""
           : clamp(Number(state.y ?? anchor.top), 8, Math.max(8, innerHeight - height - 8));
         return { left, top, width };
       }
+
+      // The HUD is mounted under body, outside the native composer's font cascade.
+      function syncComposerType(panel, anchor) {
+        const composer = composerElement();
+        if (!composer) return;
+        const trigger = modelPickerDomain.selectionContext()?.trigger ||
+          Array.from(composer.querySelectorAll("button, [role='button']")).find(node =>
+            visible(node) && node.textContent.trim() && node.getBoundingClientRect().left >= anchor.left + anchor.width - 1
+          );
+        const label = trigger?.querySelector("span.truncate.whitespace-nowrap") || trigger || composer;
+        const style = getComputedStyle(label);
+        for (const [name, value] of Object.entries({
+          family: style.fontFamily, size: style.fontSize, weight: style.fontWeight,
+          height: style.lineHeight, spacing: style.letterSpacing, ink: style.color,
+        })) {
+          const key = "--tp-" + name;
+          if (panel.style.getPropertyValue(key) !== value) panel.style.setProperty(key, value);
+        }
+      }
 """
 
 __all__ = ["TEXT"]

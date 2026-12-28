@@ -2130,14 +2130,16 @@ def test_tokenplan_idle_deadline_refreshes_only_current_session_and_stops_after_
     monkeypatch.setattr(tokenplan_usage, "time", SimpleNamespace(monotonic=now))
     monkeypatch.setattr(tokenplan_usage, "_cache", {})
 
-    def wallet(units: float) -> io.BytesIO:
-        return io.BytesIO(json.dumps({"account": {
-            "has_active_subscription": False, "billing_source": "wallet", "wallet_units": units,
-        }}).encode())
+    def subscription(usage: float) -> io.BytesIO:
+        return io.BytesIO(json.dumps({
+            "account": {"has_active_subscription": True},
+            "weekly": {"used_percent": usage},
+            "monthly": {"used_percent": usage + 20},
+        }).encode())
 
     denied = HTTPError("https://gateway.example", 401, "", {"Content-Type": "application/json"},
                        io.BytesIO(b'{"error":{"type":"new_api_error","message":"invalid","code":""}}'))
-    request = MagicMock(side_effect=[wallet(199.969028), wallet(199.940396), denied])
+    request = MagicMock(side_effect=[subscription(12), subscription(13), denied])
     monkeypatch.setattr(tokenplan_usage._gateway, "open", request)
     state = RendererLoopState()
     sampler = RendererTickSampler(state, replace(
@@ -2173,7 +2175,7 @@ def test_tokenplan_idle_deadline_refreshes_only_current_session_and_stops_after_
         "api_key": "test-key", "token_id": "17", "gateway_base": "https://gateway.example/v1",
     }))
     executor.apply(sampler.sample(), False)
-    assert sent[-1]["tokenplan"]["walletUnits"] == 199.969028
+    assert sent[-1]["tokenplan"]["weekly"]["usedPercent"] == 12
     clock.now += 59
     executor.apply(sampler.sample(), False)  # A cached full update cannot postpone expiry.
     idle = sampler.sample()
@@ -2187,13 +2189,13 @@ def test_tokenplan_idle_deadline_refreshes_only_current_session_and_stops_after_
     assert executor.apply_domains(due)
     assert request.call_count == 2
     assert set(sent[-1]["payloadDomains"]) == {"currentSession"}
-    assert sent[-1]["payloadDomains"]["currentSession"]["tokenplan"]["walletUnits"] == 199.940396
+    assert sent[-1]["payloadDomains"]["currentSession"]["tokenplan"]["monthly"]["usedPercent"] == 33
     assert not sampler.sample().event_refresh_request.has_work
     clock.now += 60
     assert executor.apply_domains(sampler.sample())
     assert request.call_count == 3
     rejected = sent[-1]["payloadDomains"]["currentSession"]["tokenplan"]
-    assert not rejected["available"] and "walletUnits" not in rejected
+    assert not rejected["available"] and "monthly" not in rejected and "weekly" not in rejected
     clock.now += 90
     assert not sampler.sample().event_refresh_request.has_work
     assert request.call_count == 3

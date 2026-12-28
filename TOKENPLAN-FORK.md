@@ -39,15 +39,18 @@ Codex plugin, not as a separate product.
 
 ## Pill requirements (Tokenplan)
 
-- One persistent Russian status line in the composer. No expanding or floating
-  card. Keep a brand mark in narrow layouts. Show the remaining monthly
-  percentage or verified wallet balance. An unknown wallet balance links to
-  the cabinet. A rolling seven-day usage statistic has no fixed reset date.
-- Data: new Python collector in the HUD backend. Reads the Tokenplan plugin
-  credential file (`~/.codex/tokenplan/credential.json`), calls
-  `GET <gateway_base>/api/client/usage`. The API key never reaches renderer JS.
-- Live refresh by polling the collector; no model turn involved.
-- Errors (no credential, 401, network): inline instruction or short reason.
+- Place a compact, noninteractive status before the model selector. Match
+  the native caption font and colour. Show `week 12% · mo 38%` without a brand,
+  account name or expanded card. In tight spaces keep both labelled values.
+- Use `weekly.used_percent` and `monthly.used_percent` as supplied by
+  the standard `GET /api/client/usage` response. Both values
+  are shares of the monthly budget. The first is a rolling seven-day period.
+  Round down and show `<1%` for a positive value below one. Only the exhausted
+  month gets `mo 100% !`.
+- Display `Нет подписки` when `account.has_active_subscription` is false and
+  dashes when data is unavailable. Never retain another account's readings.
+- The collector reads the plugin credential locally. The API key never reaches
+  renderer JS. Refresh without a model turn.
 
 ## Maintenance
 
