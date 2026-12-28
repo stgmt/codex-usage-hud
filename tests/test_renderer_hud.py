@@ -455,8 +455,8 @@ class RendererHudPayloadTests(unittest.TestCase):
         self.assertIn("updateState", payload)
         self.assertEqual(payload["appVersion"], __version__)
         self.assertNotIn("本会话用量", renderer_hud.RENDERER_HUD_SCRIPT)
-        self.assertIn("Подписка Tokenplan", renderer_hud.RENDERER_HUD_SCRIPT)
-        self.assertIn('data-field="tokenplanPlan"', renderer_hud.RENDERER_HUD_SCRIPT)
+        self.assertIn("Осталось ", renderer_hud.RENDERER_HUD_SCRIPT)
+        self.assertNotIn('data-field="tokenplanPlan"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn("实时请求", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn("符号说明", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn("只看剩余", renderer_hud.RENDERER_HUD_SCRIPT)
@@ -472,8 +472,8 @@ class RendererHudPayloadTests(unittest.TestCase):
         self.assertIn("codex-usage-hud-progress-badge", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn('data-field="topWorkFeed"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn('data-field="topWorkOutput"', renderer_hud.RENDERER_HUD_SCRIPT)
-        self.assertIn('data-field="tokenplanWeek"', renderer_hud.RENDERER_HUD_SCRIPT)
-        self.assertIn('data-field="tokenplanMonth"', renderer_hud.RENDERER_HUD_SCRIPT)
+        self.assertNotIn('data-field="tokenplanWeek"', renderer_hud.RENDERER_HUD_SCRIPT)
+        self.assertNotIn('data-field="tokenplanMonth"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn('data-field="topWorkTools"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("function renderWorkFeed", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertRegex(
@@ -495,12 +495,7 @@ class RendererHudPayloadTests(unittest.TestCase):
         self.assertNotIn("codex-usage-hud-settings-menu", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn('data-action="settings-menu"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn('data-action="coffee-open"', renderer_hud.RENDERER_HUD_SCRIPT)
-        self.assertGreaterEqual(
-            renderer_hud.RENDERER_HUD_SCRIPT.count(
-                'class="codex-usage-hud-panel-header" data-action="toggle"'
-            ),
-            2,
-        )
+        self.assertNotIn('class="codex-usage-hud-panel-header" data-action="toggle"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("请作者喝咖啡", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("settings-fetch-prices", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("检查价格更新", renderer_hud.RENDERER_HUD_SCRIPT)
@@ -868,7 +863,7 @@ class RendererHudPayloadTests(unittest.TestCase):
         self.assertIn('data-action="activity-task-prev"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn('data-action="activity-task-next"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn('data-field="topActivityTaskOrdinal"', renderer_hud.RENDERER_HUD_SCRIPT)
-        self.assertIn('data-field="tokenplanPeriod"', renderer_hud.RENDERER_HUD_SCRIPT)
+        self.assertNotIn('data-field="tokenplanPeriod"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("function selectActivityTask", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("activityTaskNavigable", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("activityTaskPinned", renderer_hud.RENDERER_HUD_SCRIPT)
@@ -908,10 +903,8 @@ class RendererHudPayloadTests(unittest.TestCase):
             renderer_hud.RENDERER_HUD_SCRIPT.index("当前活动"),
         )
         self.assertNotIn('data-field="topTaskOrdinalActivity"', renderer_hud.RENDERER_HUD_SCRIPT)
-        card = renderer_hud.RENDERER_HUD_SCRIPT.split('function requestExpandedMarkup()', 1)[1].split('return `', 1)[1].split('`;', 1)[0]
-        fields = ['tokenplanPlan', 'tokenplanWeek', 'tokenplanMonth', 'tokenplanPeriod', 'tokenplanError']
-        offsets = [card.index(f'data-field="{field}"') for field in fields]
-        self.assertEqual(offsets, sorted(offsets))
+        self.assertNotIn("function requestExpandedMarkup()", renderer_hud.RENDERER_HUD_SCRIPT)
+        self.assertIn("function renderTokenplanPill(", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("codex-usage-hud-copy-chip", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("正在执行", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("当前需求", renderer_hud.RENDERER_HUD_SCRIPT)
@@ -929,8 +922,7 @@ class RendererHudPayloadTests(unittest.TestCase):
         self.assertIn("widthOverride == null ? slot.width : widthOverride", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("codexUsageHudPanelState:v5", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("grid-template-rows: auto minmax(0, 1fr) auto", renderer_hud.RENDERER_HUD_SCRIPT)
-        self.assertNotIn('data-field="requestRows"', card)
-        self.assertLess(card.index('<button type="button" class="codex-usage-hud-panel-header" data-action="toggle"'), offsets[0])
+        self.assertNotIn('aria-label="Свернуть Tokenplan"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn("Σ", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn('data-action="reset"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn("↯", renderer_hud.RENDERER_HUD_SCRIPT)
@@ -2503,7 +2495,7 @@ console.log(JSON.stringify(results));
     def test_renderer_script_disables_pre_send_badge_by_default(self) -> None:
         script = renderer_hud.RENDERER_HUD_SCRIPT
         self.assertIn("const composerBadgeEnabled = false;", script)
-        self.assertIn('data-has-badge="${name === "request" && composerBadgeEnabled ? "true" : "false"}"', script)
+        self.assertIn('data-has-badge="false"', script)
         self.assertIn("if (!composerBadgeEnabled) return;", script)
 
     def test_payload_hides_pre_send_breakdown_rows_by_default(self) -> None:

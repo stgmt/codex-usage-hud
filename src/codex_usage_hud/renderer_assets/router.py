@@ -107,7 +107,7 @@ TEXT = r"""
         </div>
         <div class="codex-usage-hud-startup-progress-label" data-field="startupProgressLabel"></div>
       </div>
-    ` + panelMarkup("request", "", "Tokenplan usage") + settingsChromeMarkup();
+    ` + panelMarkup("request") + settingsChromeMarkup();
     document.body.appendChild(root);
     applyPanelStates(root);
     bindRoot(root);
@@ -141,7 +141,7 @@ TEXT = r"""
         data.__footerGapV3 = true;
         ctx.storage.write(localStorage, storageKey, JSON.stringify(data));
       }
-      if (data && typeof data === "object" && !data.__tokenplanPillV1) {
+      if (data && typeof data === "object" && (!data.__tokenplanInlineV2 || data.request?.expanded)) {
         // Tokenplan fork: drop upstream manual geometry/expanded state once so
         // the composer pill auto-fits its content instead of inheriting a
         // wide dragged panel from the upstream HUD era.
@@ -149,7 +149,7 @@ TEXT = r"""
         ["x", "y", "width", "xRatio", "yOffset", "bottomOffset", "widthRatio", "anchorSource", "manual", "collapsedHeight", "expandedHeight"].forEach((key) => delete request[key]);
         request.expanded = false;
         data.request = request;
-        data.__tokenplanPillV1 = true;
+        data.__tokenplanInlineV2 = true;
         ctx.storage.write(localStorage, storageKey, JSON.stringify(data));
       }
       return data && typeof data === "object" ? data : {};
@@ -198,7 +198,7 @@ TEXT = r"""
   }
 
   function getPanelState(name) {
-    return { ...(loadStates()[name] || {}) };
+    return name === "request" ? { expanded: false } : { ...(loadStates()[name] || {}) };
   }
 
   function setPanelState(name, patch) {
@@ -577,13 +577,6 @@ TEXT = r"""
           else if (sessionTransfer) closeSessionTransferDialog();
           else if (confirm) closeSettingsConfirm();
           else closeSettingsModal();
-          return;
-        }
-        const header = event.target?.closest?.('[data-panel="request"][data-expanded="true"] .codex-usage-hud-panel-header');
-        if (header && root.contains(header)) {
-          event.preventDefault();
-          event.stopPropagation();
-          header.click();
           return;
         }
       }
@@ -1734,7 +1727,7 @@ TEXT = r"""
       if (action.dataset.action !== "toggle") return;
       const panel = action.closest("[data-panel]");
       const name = panel?.dataset.panel;
-      if (!name || !PANEL[name]) return;
+      if (!name || !PANEL[name] || name === "request") return;
       // A drag on a collapsed panel emits a trailing click; swallow it so the
       // panel does not toggle after being moved.
       if (window.__codexHudDragSuppressClick) {
@@ -1753,9 +1746,6 @@ TEXT = r"""
       // again) would recalculate width/position mid-session and resurrect
       // pre-switch manual state.
       applyPanelToggleGeometry(name);
-      if (name === 'request' && event.detail === 0) {
-        panel.querySelector(expanded ? '.codex-usage-hud-panel-header' : '.codex-usage-hud-main')?.focus({preventScroll:true});
-      }
       scheduleLayoutReport(expanded ? "toggle-expand" : "toggle-collapse", name);
     });
     rootScope.listen(root, "pointerdown", (event) => {

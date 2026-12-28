@@ -1475,14 +1475,6 @@ TEXT = r"""
             min-width: 0 !important;
             backdrop-filter: none;
           }
-          #${rootId} [data-panel="request"][data-expanded="true"] {
-            overflow: visible;
-          }
-          #${rootId} [data-panel="request"] .codex-usage-hud-expanded-shell {
-            --card-width: min(296px, 100vw - 16px);
-            width: var(--card-width);
-            left: min(0px, 100vw - 8px - var(--tokenplan-slot-left, 0px) - var(--card-width));
-          }
           #${rootId} [data-panel="request"][data-expanded="false"] {
             container: tokenplan-slot / inline-size;
           }
@@ -1497,68 +1489,73 @@ TEXT = r"""
             height: 100%;
             padding: 0;
           }
-          #${rootId} .tokenplan-full,
-          #${rootId} .tokenplan-short,
-          #${rootId} .tokenplan-mini { display: none; }
-          @container tokenplan-slot (width < 240px) {
-            #${rootId} .codex-usage-hud-collapsed .codex-usage-hud-main {
-              padding-inline: 4px !important;
-              min-width: 0;
-            }
-            #${rootId} .tokenplan-full { display: none !important; }
-            #${rootId} .tokenplan-short { display: inline-flex !important; align-items: center; gap: 4px; }
-          }
-          @container tokenplan-slot (width < 170px) {
-            #${rootId} .tokenplan-short { display: none !important; }
-            #${rootId} .tokenplan-mini { display: inline-flex !important; align-items: center; gap: 4px; }
-          }
           #${rootId} [data-panel="request"],
           #${rootId} [data-panel="request"] .codex-usage-hud-collapsed {
             border: none !important;
             box-shadow: none !important;
             outline: none !important;
+            cursor: default;
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-main {
             background: transparent;
-            border: none;
-            border-radius: 6px;
-            padding: 3px 8px;
             color: inherit;
+            font: 500 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
             display: inline-flex;
+            justify-content: center;
             align-items: center;
             height: 100%;
+            min-width: 0;
+            max-width: 100%;
+            padding: 0 2px;
+            border: none;
+            border-radius: 6px;
+            text-decoration: none;
+            cursor: default;
           }
-          #${rootId} [data-panel="request"] .codex-usage-hud-main:hover {
+          #${rootId} [data-panel="request"] .codex-usage-hud-main[href] {
+            cursor: pointer;
+          }
+          #${rootId} [data-panel="request"] .codex-usage-hud-main[href]:hover {
             background: color-mix(in srgb, currentColor 8%, transparent);
+            text-decoration: underline;
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-main:focus-visible {
             outline: 2px solid currentColor;
-            outline-offset: 2px;
+            outline-offset: -2px;
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-line {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
             color: inherit;
-            font: 400 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
-            letter-spacing: .01em;
-          }
-          #${rootId} .tokenplan-full {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
+            font: inherit;
+            font-variant-numeric: tabular-nums;
+            text-align: center;
+            white-space: nowrap;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
           }
           #${rootId} [data-panel="request"] [data-composer-badge],
           #${rootId} [data-panel="request"] [data-field="outputSpeed"] {
             display: none !important;
           }
-          #${rootId} .tokenplan-pill-dot { color: #f59e0b; font-size: 8px; line-height: 1; }
-          #${rootId} .tokenplan-pill-name { font-weight: 600; opacity: .85; }
-          #${rootId} .tokenplan-pill-label,
-          #${rootId} .tokenplan-pill-short-label { opacity: .55; font-weight: 400; }
-          #${rootId} .tokenplan-pill-sep { opacity: .4; }
-          #${rootId} .tokenplan-pill-pct { font-weight: 600; font-variant-numeric: tabular-nums; }
-          #${rootId} .tokenplan-pill-pct-hot { color: #f97316; font-weight: 600; font-variant-numeric: tabular-nums; }
+          #${rootId} .tokenplan-pill-name { font-weight: 650; }
+          #${rootId} .tokenplan-full { display: inline; }
+          #${rootId} .tokenplan-short, #${rootId} .tokenplan-mini, #${rootId} .tokenplan-tiny { display: none; }
+          @container tokenplan-slot (width < 240px) {
+            #${rootId} .tokenplan-full { display: none; }
+            #${rootId} .tokenplan-short { display: inline; }
+          }
+          @container tokenplan-slot (width < 190px) {
+            #${rootId} .tokenplan-short { display: none; }
+            #${rootId} .tokenplan-mini { display: inline; }
+          }
+          @container tokenplan-slot (width < 116px) {
+            #${rootId} .tokenplan-mini { display: none; }
+            #${rootId} .tokenplan-tiny { display: inline; font-size: 11px; }
+          }
+          @container tokenplan-slot (width < 72px) {
+            #${rootId} .tokenplan-tiny .tokenplan-pill-name { display: none; }
+            #${rootId} .codex-usage-hud-main[href] .tokenplan-tiny .tokenplan-pill-name { display: inline; }
+          }
           #${rootId} .codex-usage-hud-budget-rails {
             display: grid;
             gap: 7px;

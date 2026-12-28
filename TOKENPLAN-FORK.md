@@ -18,7 +18,7 @@ Codex plugin, not as a separate product.
 - Daemon/launcher: starts Codex Desktop with the fixed CDP debug port and
   injects the renderer HUD; reconnect/restart handling.
 - Renderer injection transport (CDP publish/apply of the payload snapshot).
-- Pill rendering in chat (collapsed pill + expanded details).
+- Single-line status in the composer footer.
 - Minimal settings persistence (`hud_settings.json`) limited to pill needs.
 
 ## Cut
@@ -39,16 +39,15 @@ Codex plugin, not as a separate product.
 
 ## Pill requirements (Tokenplan)
 
-- Collapsed, laconic Russian, e.g. `Tokenplan · нед. 20%/50% · мес. 40%`
-  where the weekly percent is percent of the **monthly** limit with its weekly
-  cap (limit_percent, normally 50), honestly labelled.
-- Expanded: plan, subscription period end, weekly/monthly used% and reset
-  dates.
+- One persistent Russian status line in the composer. No expanding or floating
+  card. Keep a brand mark in narrow layouts. Show the remaining monthly
+  percentage or verified wallet balance. An unknown wallet balance links to
+  the cabinet. A rolling seven-day usage statistic has no fixed reset date.
 - Data: new Python collector in the HUD backend. Reads the Tokenplan plugin
   credential file (`~/.codex/tokenplan/credential.json`), calls
   `GET <gateway_base>/api/client/usage`. The API key never reaches renderer JS.
 - Live refresh by polling the collector; no model turn involved.
-- Errors (no credential, 401, network): short reason in the expanded pill.
+- Errors (no credential, 401, network): inline instruction or short reason.
 
 ## Maintenance
 

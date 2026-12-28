@@ -42,10 +42,23 @@ class _FakeResponse(io.BytesIO):
         return False
 
 
+def _device_denial():
+    body = {"error": {"type": "new_api_error", "code": "", "message": "invalid"}}
+    return urllib.error.HTTPError("https://gateway.example", 401, "", {"Content-Type": "application/json"},
+                                  io.BytesIO(json.dumps(body).encode()))
+
+
+@pytest.mark.parametrize("body", [b"<html>auth</html>", b"{}", b'{"error":"unknown"}'])
+def test_unrecognized_401_does_not_instruct_reinstall(credential_home, body):
+    error = urllib.error.HTTPError("https://gateway.example", 401, "", {"Content-Type": "application/json"}, io.BytesIO(body))
+    with patch.object(tokenplan_usage, "_fetch", side_effect=error):
+        assert tokenplan_usage.tokenplan_snapshot() == {"available": False, "error": "Tokenplan: не удалось подтвердить вход"}
+
+
 def test_late_response_cannot_restore_revoked_usage(credential_home):
     # Complete another read inside the first one to control the response order.
     def delayed(_credential):
-        error = urllib.error.HTTPError("https://gateway.example", 401, "", {}, None)
+        error = _device_denial()
         with patch.object(tokenplan_usage, "_fetch", side_effect=error):
             assert "401" in tokenplan_usage.tokenplan_snapshot()["error"]
         return {"available": True, "plan": "Old"}
@@ -83,6 +96,7 @@ def test_snapshot_parses_gateway_usage_without_leaking_key(credential_home):
     }
 
     def fake_urlopen(request, timeout=0):
+        assert request.get_header("X-tokenplan-usage-view") == "remaining"
         assert request.full_url == "https://gateway.example/api/client/usage"
         assert request.get_header("Authorization") == "Bearer tp-secret-test"
         return _FakeResponse(json.dumps(payload).encode("utf-8"))
@@ -113,7 +127,7 @@ def test_snapshot_missing_credential_is_short_error(tmp_path, monkeypatch):
 def test_new_login_and_logout_invalidate_usage_immediately(credential_home):
     path = credential_home / "tokenplan" / "credential.json"
     ok = _FakeResponse(b'{"account":{"plan":"Previous"},"weekly":{"used_percent":17},"monthly":{"used_percent":41}}')
-    denied = urllib.error.HTTPError("https://gateway.example", 401, "denied", {}, None)
+    denied = _device_denial()
     with patch.object(tokenplan_usage._gateway, "open", side_effect=[ok, denied]) as request:
         assert tokenplan_usage.tokenplan_snapshot()["plan"] == "Previous"
         assert tokenplan_usage.tokenplan_snapshot()["plan"] == "Previous"
@@ -170,3 +184,20 @@ def test_usage_never_follows_a_redirect(credential_home, monkeypatch):
             other.shutdown()
             for thread in threads:
                 thread.join()
+
+
+def test_wallet_only_when_confirmed_for_this_device(credential_home):
+    for source, units, accepted in [
+        ("wallet", 0, True), ("wallet", 199.969028, True),
+        ("subscription", 1, False), (None, 42, False), ("wallet", True, False),
+        ("wallet", -1, False), ("wallet", "123", False), ("wallet", None, False),
+    ]:
+        response = _FakeResponse(json.dumps({"account": {"has_active_subscription": False,
+            "billing_source": source, "wallet_units": units}}).encode())
+        tokenplan_usage._cache.clear()
+        with patch.object(tokenplan_usage._gateway, "open", return_value=response):
+            snapshot = tokenplan_usage.tokenplan_snapshot()
+        if accepted:
+            assert snapshot == {"available": True, "billingSource": "wallet", "walletUnits": units}
+        else:
+            assert not snapshot["available"] and "walletUnits" not in snapshot
