@@ -52,6 +52,9 @@ def model_catalog_candidate_paths() -> list[Path]:
     seen: set[str] = set()
     for path in paths:
         expanded = path.expanduser()
+        if expanded.name.lower() == "models.json" and expanded.parent.name.lower() == "tokenplan":
+            # The diagnostic snapshot is not a trusted model catalog.
+            continue
         key = str(expanded).lower()
         if key not in seen:
             seen.add(key)

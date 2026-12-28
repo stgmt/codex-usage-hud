@@ -28,8 +28,9 @@ def select_provider(*args, **kwargs) -> dict:
     return {"providerId": provider, "gateway": False}
 
 
-def session_provider(*args, **kwargs) -> str:
-    return ""
+def session_provider(session_id: str = "", provider: str = "", **kwargs) -> str:
+    """Preserve the provider from the rollout without consulting a local proxy."""
+    return provider
 
 
 def fast_request_preferences() -> dict:
