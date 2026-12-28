@@ -67,6 +67,7 @@ def _fetch(credential: dict[str, Any]) -> dict[str, Any]:
         base + "/api/client/usage",
         headers={
             "Accept": "application/json",
+            "X-Tokenplan-Usage-View": "remaining",
             "User-Agent": "codex-usage-hud-tokenplan/1.0",
         },
     )
@@ -75,6 +76,10 @@ def _fetch(credential: dict[str, Any]) -> dict[str, Any]:
         raw = json.loads(response.read().decode("utf-8"))
     account = raw.get("account") if isinstance(raw.get("account"), dict) else {}
     if account.get("has_active_subscription") is False:
+        units = account.get("wallet_units")
+        if (account.get("billing_source") == "wallet" and type(units) in (float, int)
+                and math.isfinite(units) and units >= 0):
+            return {"available": True, "billingSource": "wallet", "walletUnits": units}
         return _error("Нет активной подписки")
     return {
         "available": True,
@@ -90,6 +95,19 @@ def _error(message: str) -> dict[str, Any]:
     return {"available": False, "error": message}
 
 
+def _key_rejected(response: urllib.error.HTTPError) -> bool:
+    # A proxy can answer 401 with HTML. Only the gateway can reject a key.
+    if response.code != 401 or response.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+        return False
+    try:
+        body = json.loads(response.read(8192))
+    except (OSError, ValueError):
+        return False
+    error = body.get("error") if isinstance(body, dict) else None
+    return (isinstance(error, dict) and error.get("type") == "new_api_error" and error.get("code") == ""
+            and isinstance(error.get("message"), str) and bool(error["message"].strip()))
+
+
 def tokenplan_snapshot() -> dict[str, Any]:
     """Return cached Tokenplan usage; never raises, never leaks the key."""
     with _cache_lock:
@@ -98,7 +116,7 @@ def tokenplan_snapshot() -> dict[str, Any]:
             source = path.read_bytes()
         except FileNotFoundError:
             _cache.clear()
-            return _error("Нет входа в Tokenplan. Запустите установщик и подтвердите вход в браузере.")
+            return _error("Нет входа в Tokenplan. Восстановите подключение с поддержкой Tokenplan.")
         except (OSError, ValueError):
             _cache.clear()
             return _error("Tokenplan: не удалось прочитать данные входа")
@@ -119,9 +137,16 @@ def tokenplan_snapshot() -> dict[str, Any]:
         except ValueError:
             value = _error("Tokenplan: некорректный ответ шлюза")
     except urllib.error.HTTPError as error:
-        error.close()
-        if error.code == 401:
+        try:
+            denied = _key_rejected(error)
+        finally:
+            error.close()
+        if denied and credential.get("token_id"):
             value = _error("Tokenplan: ключ отклонён (401)")
+        elif denied:
+            value = _error("Нет входа в Tokenplan. Проверьте ключ с поддержкой Tokenplan.")
+        elif error.code == 401:
+            value = _error("Tokenplan: не удалось подтвердить вход")
         else:
             value = _error(f"Tokenplan: шлюз ответил {error.code}")
     except (urllib.error.URLError, TimeoutError, OSError):

@@ -177,14 +177,8 @@ class ConnectionHealthPayloadTests(unittest.TestCase):
         )
         self.assertIn("header-title", script)
         self.assertIn("5600", script)  # extended composer follow-up
-        expanded_start = script.index("function requestExpandedMarkup()")
-        expanded_end = script.index("function escapeHtml", expanded_start)
-        expanded = script[expanded_start:expanded_end]
-        self.assertIn('class="codex-usage-hud-left-controls"', expanded)
-        self.assertLess(
-            expanded.index('class="codex-usage-hud-left-controls"'),
-            expanded.index('data-field="requestLineExpanded"'),
-        )
+        self.assertNotIn("function requestExpandedMarkup()", script)
+        self.assertIn('data-field="requestLine"', script)
 
 
 class StickyNewSessionChannelTests(unittest.TestCase):

@@ -2121,28 +2121,69 @@ TEXT = r"""
   }
   function renderTokenplanPill(root, payload) {
     const tp = payload?.tokenplan || {};
-    let full, short, mini, label;
-    if (tp.available && Number.isFinite(tp.weekly?.usedPercent) && Number.isFinite(tp.monthly?.usedPercent)) {
-      const tpFmtPct = (v) => v > 0 && v < 0.1 ? "<0.1" : String(Math.round(v * 10) / 10);
-      const tpCls = (v) => (typeof v === "number" && v >= 85) ? "tokenplan-pill-pct-hot" : "tokenplan-pill-pct";
-      const wPct = tpFmtPct(tp.weekly.usedPercent), mPct = tpFmtPct(tp.monthly.usedPercent);
-      full = `<span class="tokenplan-pill-dot">●</span><span class="tokenplan-pill-name">Tokenplan</span><span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-label">нед.</span><span class="${tpCls(tp.weekly.usedPercent)}">${wPct}%</span><span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-label">мес.</span><span class="${tpCls(tp.monthly.usedPercent)}">${mPct}%</span>`;
-      const compactPct = v => `<span class="${tpCls(v)}">${tpFmtPct(v)}%</span>`;
-      short = `<span class="tokenplan-pill-name">Tokenplan</span><span class="tokenplan-pill-short-label">Н</span>${compactPct(tp.weekly.usedPercent)}<span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-short-label">М</span>${compactPct(tp.monthly.usedPercent)}`;
-      mini = `<span class="tokenplan-pill-short-label">Н</span>${compactPct(tp.weekly.usedPercent)}<span class="tokenplan-pill-sep">·</span><span class="tokenplan-pill-short-label">М</span>${compactPct(tp.monthly.usedPercent)}`;
-      label = `Tokenplan · нед. ${wPct}% · мес. ${mPct}%`;
-    } else {
-      short = tp.error?.includes("401") || tp.error?.includes("Нет входа") ? "нужен вход" : "нет данных";
-      if (tp.error === "Нет активной подписки") short = "нет подписки";
+    const decimal = (n, digits) => Number(n.toFixed(digits)).toString().replace(".", ",");
+    const percent = n => n > 0 && n < 0.1 ? "<0,1%" :
+      n > 99.9 && n < 100 ? ">99,9%" : decimal(n, 1) + "%";
+    const month = tp.monthly?.usedPercent;
+    const week = tp.weekly?.usedPercent;
+    let full, short, mini, tiny, label, link = "";
+    if (tp.available && tp.billingSource === "wallet" && Number.isFinite(tp.walletUnits) && tp.walletUnits >= 0) {
+      const units = tp.walletUnits;
+      const exact = units > 0 && units < 0.000001 ? "<0,000001" : decimal(units, 6);
+      tiny = units > 0 && units < 0.01 ? "<0,01" : decimal(units, 2);
+      short = mini = tiny + " ед.";
+      full = "Кошелёк " + exact + " ед.";
+      label = "В кошельке осталось " + exact + " ед.";
+    } else if (tp.available && Number.isFinite(month) && month >= 0 && Number.isFinite(week) && week >= 0) {
+      const left = percent(Number(Math.max(0, 100 - month).toFixed(10)));
+      full = "Осталось " + left;
+      short = "Ост. " + left;
       mini = short;
-      full = `Tokenplan · ${short}`;
+      tiny = left;
+      label = "Осталось " + left + " месячного бюджета. За последние 7 дней потрачено " + percent(week) + " месячного бюджета.";
+    } else if (tp.error === "Нет активной подписки") {
+      // A server without wallet data cannot tell us whether the user has funds.
+      full = "Проверить баланс ↗";
+      short = mini = "Баланс ↗";
+      tiny = "↗";
+      label = "Проверить баланс в личном кабинете. Нет активной подписки.";
+      link = "https://tokenplan.aipomogator.ru/wallet";
+    } else if (tp.error?.includes("401")) {
+      full = "Войти через установщик";
+      short = mini = "Вход заново";
+      tiny = "Вход";
+      label = "Закройте Codex, запустите установщик Tokenplan и подтвердите вход в браузере.";
+    } else if (tp.error?.includes("Нет входа") || tp.error?.includes("данные входа") || tp.error?.includes("файл учёта")) {
+      full = "Восстановить вход ↗";
+      short = mini = "Помощь ↗";
+      tiny = "↗";
+      label = "Восстановите подключение с поддержкой Tokenplan.";
+      link = "https://tokenplan.aipomogator.ru/";
+    } else {
+      full = short = mini = tp.error?.includes("недоступен") ? "Нет связи" : "Нет данных";
       label = full;
+      tiny = "—";
     }
-    root.querySelectorAll('[data-field="requestLine"], [data-field="requestLineExpanded"]').forEach((node) => {
-      node.innerHTML = `<span class="tokenplan-full">${full}</span><span class="tokenplan-short">${short}</span><span class="tokenplan-mini">${mini}</span>`;
-      node.title = label;
-      node.closest('button')?.setAttribute('aria-label', label);
-    });
+    const node = root.querySelector('[data-field="requestLine"]');
+    if (!node) return;
+    const main = node.closest(".codex-usage-hud-main");
+    const status = "Tokenplan · " + label;
+    if (main.getAttribute("aria-label") === status && node.firstChild) return;
+    if (link) main.setAttribute("href", link);
+    else main.removeAttribute("href");
+    main.setAttribute("aria-label", status);
+    main.setAttribute("role", link ? "link" : "status");
+    const item = (size, name, value) => {
+      const span = document.createElement("span");
+      span.className = "tokenplan-" + size;
+      const brand = document.createElement("span");
+      brand.className = "tokenplan-pill-name";
+      brand.textContent = name;
+      span.append(brand, (size === "tiny" ? " " : " · ") + value);
+      if (size === "tiny") span.style.setProperty("--tokenplan-chars", String(span.textContent.length));
+      return span;
+    };
+    node.replaceChildren(item("full", "Tokenplan", full), item("short", "Tokenplan", short), item("mini", "TP", mini), item("tiny", "TP", tiny));
   }
   function applyCurrentSessionPayload(root, payload) {
     setText(root, "topLine", "Tokenplan");

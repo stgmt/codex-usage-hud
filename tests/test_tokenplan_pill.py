@@ -25,23 +25,21 @@ def test_pill_disappears_in_settings_and_returns_with_composer():
         browser.close()
 
 
-def test_pill_distinguishes_first_charge_zero_and_missing_subscription():
-    # РИСК: проверяем разметку и подпись индикатора на фрагменте окна Codex.
+def test_remaining_percent_and_rolling_week_never_imply_a_reset():
+    # РИСК: фрагмент интерфейса в Chromium с данными тестового клиента.
     script = read_renderer_template()
     pill = script[script.index('function renderTokenplanPill('):script.index('function applyCurrentSessionPayload(')]
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         page = browser.new_page()
-        page.set_content('<button><span data-field="requestLine"></span></button>')
+        page.set_content('<a class="codex-usage-hud-main"><span data-field="requestLine"></span></a>')
         page.add_script_tag(content=pill)
-        for value, expected in [(0, "0"), (100/15_000_000, "<0.1"), (0.0999, "<0.1"), (0.1, "0.1")]:
-            page.evaluate("v => renderTokenplanPill(document, {tokenplan:{available:true,weekly:{usedPercent:v},monthly:{usedPercent:v}}})", value)
-            assert page.locator("button").get_attribute("aria-label") == f"Tokenplan · нед. {expected}% · мес. {expected}%"
-            for size in ["full", "short", "mini"]:
-                assert page.locator(".tokenplan-" + size).text_content().count(expected + "%") == 2
-        page.evaluate("renderTokenplanPill(document, {tokenplan:{available:false,error:'Нет активной подписки'}})")
-        assert page.locator("button").get_attribute("aria-label") == "Tokenplan · нет подписки"
-        assert "%" not in page.locator("button").text_content()
+        for value, expected in [(0, "100%"), (0.09636667, ">99,9%"), (0.1, "99,9%"), (40, "60%"),
+                                (85, "15%"), (99.9, "0,1%"), (99.96, "<0,1%"), (100, "0%"), (101, "0%")]:
+            page.evaluate("v => renderTokenplanPill(document, {tokenplan:{available:true,weekly:{usedPercent:20,limitPercent:50},monthly:{usedPercent:v}}})", value)
+            assert page.locator("a").get_attribute("aria-label") == (
+                f"Tokenplan · Осталось {expected} месячного бюджета. За последние 7 дней потрачено 20% месячного бюджета.")
+            assert page.locator(".tokenplan-full").inner_text() == "Tokenplan · Осталось " + expected
         browser.close()
 
 
@@ -59,8 +57,8 @@ def test_pill_is_borderless_centered_and_clear_of_footer_neighbours():
             <button id="left" style="position:absolute;left:0;top:6px;width:160px;height:28px">Full access</button>
             <div id="hud">
               <div id="panel" data-panel="request" data-expanded="false" style="position:absolute;top:4px;height:32px">
-                <div class="codex-usage-hud-collapsed"><button class="codex-usage-hud-main">
-                  <span class="codex-usage-hud-line" data-field="requestLine"></span></button></div></div></div>
+                <div class="codex-usage-hud-collapsed"><a class="codex-usage-hud-main">
+                  <span class="codex-usage-hud-line" data-field="requestLine"></span></a></div></div></div>
             <button id="model" style="position:absolute;right:0;top:6px;width:180px;height:28px">deepseek-flash Medium</button>
           </div>''')
         page.add_style_tag(content='''* {box-sizing:border-box;font:12px system-ui;white-space:nowrap}
@@ -83,12 +81,8 @@ def test_pill_is_borderless_centered_and_clear_of_footer_neighbours():
             style = main.evaluate('n => {const s=getComputedStyle(n);return [s.backgroundColor,s.borderTopWidth]}')
             assert style[0] in ('rgba(0, 0, 0, 0)', 'transparent') and style[1] == '0px', (width, style)
             text = main.inner_text()
-            if width >= 240:
-                assert 'Tokenplan' in text and 'нед.' in text and 'мес.' in text
-            elif width >= 170:
-                assert 'Tokenplan' in text and '99.9%' in text and 'нед.' not in text
-            else:
-                assert '99.9%' in text and 'нед.' not in text
+            assert "0%" in text
+            assert ("Tokenplan" if width >= 190 else "TP") in text
         browser.close()
 
 
@@ -119,8 +113,8 @@ def test_pill_fits_native_model_gap_when_sidebar_opens():
         page = browser.new_page(viewport={'width': 840, 'height': 600})
         page.set_content('''<div class="ProseMirror" contenteditable="true"></div><div id="hud">
           <div data-panel="request" data-expanded="false" style="position:fixed;left:403px;width:144px">
-            <div class="codex-usage-hud-collapsed"><button class="codex-usage-hud-main">
-              <span class="codex-usage-hud-line" data-field="requestLine"></span></button></div></div></div>''')
+            <div class="codex-usage-hud-collapsed"><a class="codex-usage-hud-main">
+              <span class="codex-usage-hud-line" data-field="requestLine"></span></a></div></div></div>''')
         page.add_style_tag(content='''* {box-sizing:border-box;font:12px monospace;white-space:nowrap}
           [data-panel] {backdrop-filter:blur(12px)}
           .codex-usage-hud-main {display:grid;grid-template-columns:minmax(0,1fr)}
@@ -128,135 +122,95 @@ def test_pill_fits_native_model_gap_when_sidebar_opens():
           .codex-usage-hud-collapsed {display:grid;padding:4px 7px 4px 8px}''' + css.replace('${rootId}', 'hud'))
         page.add_style_tag(content='@layer host { [hidden] {display:none !important} }')
         page.add_script_tag(content=pill)
-        for data, short, full in [({'error': '401'}, 'нужен вход', 'Tokenplan'),
-                                  ({}, 'нет данных', 'Tokenplan'),
-                                  ({'available': True, 'weekly': {'usedPercent': 99.9},
-                                    'monthly': {'usedPercent': 100}}, '99.9%', 'нед.')]:
-            page.evaluate('tp => renderTokenplanPill(document, {tokenplan: tp})', data)
-            for width, expected in [(375, full), (144, short), (375, full)]:
+        for data in [
+            {"error": "401"}, {}, {"error": "Нет активной подписки"},
+            {"available": True, "billingSource": "wallet", "walletUnits": 199.969028},
+            {"available": True, "weekly": {"usedPercent": 99.9}, "monthly": {"usedPercent": 99.96}},
+        ]:
+            page.evaluate("tp => renderTokenplanPill(document, {tokenplan: tp})", data)
+            for width in (375, 240, 190, 180, 154, 144, 120, 116, 95, 72, 64, 54, 375):
                 page.locator('[data-panel]').evaluate('(n,w) => n.style.width = w + "px"', width)
-                button = page.locator('button')
-                assert expected in button.inner_text()
+                main = page.locator(".codex-usage-hud-main")
+                assert ("Tokenplan" if width >= 190 else "TP") in main.inner_text()
+                assert main.inner_text().strip()
                 assert page.locator('[data-panel]').evaluate('n=>getComputedStyle(n).backdropFilter') == 'none'
-                assert page.locator('[data-field=requestLine]').evaluate('n=>n.scrollWidth <= n.clientWidth')
-                assert 'Tokenplan' in button.get_attribute('aria-label')
-                if data.get('available'):
-                    assert '100%' in button.inner_text() and '99.9%' in button.get_attribute('aria-label')
-                    assert button.locator('.tokenplan-pill-pct-hot:visible').count() == 2
-                assert button.evaluate('(n,w) => n.getBoundingClientRect().right <= 403+w && n.scrollWidth <= n.clientWidth', width)
+                assert page.locator('[data-field=requestLine]').evaluate('n=>n.scrollWidth <= n.clientWidth'), (width,main.inner_text())
+                assert 'Tokenplan' in main.get_attribute('aria-label')
+                assert main.evaluate('(n,w) => n.getBoundingClientRect().right <= 403+w && n.scrollWidth <= n.clientWidth', width)
         browser.close()
 
 
-def test_subscription_card_grows_outside_slot_without_moving_collapsed_pill():
-    # РИСК: размеры из гостя, без остальной страницы Codex.
-    from codex_usage_hud.renderer_assets.layout_markup import TEXT
+def test_tiny_pill_keeps_brand_and_changing_balance_in_both_themes():
+    # РИСК: границы слота и цвета Codex заданы в тестовом DOM, без запуска Desktop.
     script = read_renderer_template()
     start = script.index('/* Tokenplan fork: single composer pill')
     css = script[start:script.index('#${rootId} .codex-usage-hud-budget-rails', start)]
-    geometry = script[script.index('function applyRect('):script.index('function applyRuntimeErrorsPanelState(')]
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
-        page = browser.new_page(viewport={'width': 840, 'height': 600})
-        page.set_content('<div class="composer-footer"></div><main id="hud"></main>')
-        page.add_style_tag(content='''[data-panel]{position:fixed;overflow:hidden}
-            .codex-usage-hud-expanded-shell{position:relative;width:100%;box-sizing:border-box;padding:5px 8px}
-            [data-expanded=true] .codex-usage-hud-collapsed{display:none}''' + css.replace('${rootId}', 'hud'))
-        page.add_script_tag(content=TEXT + geometry + '''
-          const PANEL = {request:{className:'request'}}, composerBadgeEnabled=false, px=n=>n+'px';
-          document.querySelector('main').innerHTML=panelMarkup('request','','Tokenplan');
-        ''')
-        panel = page.locator('[data-panel=request]')
-        for left in (403, 680):
-            panel.evaluate('(p,x)=>{p.dataset.expanded="true";applyRect(p,x,398,144,176)}', left)
-            card = panel.locator('.codex-usage-hud-expanded-shell').bounding_box()
-            assert card['width'] >= 280 and 8 <= card['x'] <= 832 - card['width']
-            assert panel.evaluate('p=>getComputedStyle(p).overflow') == 'visible'
-            panel.evaluate('p=>p.dataset.expanded="false"')
-            assert panel.bounding_box()['width'] == 144 and panel.bounding_box()['x'] == left
-        browser.close()
-
-
-def test_header_title_and_collapse_arrow_use_the_same_theme_as_the_card():
-    # РИСК: передаём цвета темы напрямую, не подключаясь к окну Codex.
-    from codex_usage_hud.renderer_assets import layout_markup, layout_style
-
-    css = layout_style.TEXT.split('style.textContent = `', 1)[1].split('`;', 1)[0]
+    pill = script[script.index('function renderTokenplanPill('):script.index('function applyCurrentSessionPayload(')]
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         page = browser.new_page()
-        page.set_content('<div class="composer-footer"></div><main id="hud"></main>')
-        page.add_style_tag(content=css.replace('${rootId}', 'hud').replace('${requestClass}', 'request'))
-        page.add_script_tag(content=layout_markup.TEXT + '''
-          const PANEL = {request:{className:'request'}}, composerBadgeEnabled=false;
-          document.querySelector('main').innerHTML=panelMarkup('request','','Tokenplan');
-        ''')
-        header = page.locator('.codex-usage-hud-panel-header')
-        for background, text in [('rgb(240, 240, 240)', 'rgb(25, 25, 25)'),
-                                 ('rgb(30, 30, 30)', 'rgb(239, 239, 239)')]:
-            page.locator('#hud').evaluate('''(root, [surface, text]) => {
-              root.style.setProperty('--codex-usage-hud-request-header-surface', surface);
-              root.style.setProperty('--codex-usage-hud-request-text', text);
-            }''', [background, text])
-            assert header.evaluate('n => getComputedStyle(n).backgroundColor') == background
-            assert header.locator('span').evaluate_all('nodes => nodes.map(n => getComputedStyle(n).color)') == [text, text]
+        page.set_content('''<div class="ProseMirror" contenteditable="true"></div><div id="hud">
+          <div data-panel="request" data-expanded="false">
+            <div class="codex-usage-hud-collapsed"><a class="codex-usage-hud-main">
+              <span class="codex-usage-hud-line" data-field="requestLine"></span></a></div>
+          </div></div>''')
+        page.add_style_tag(content='''* {box-sizing:border-box}
+          body {background:#f7f8fb; color:#171717}
+          @media (prefers-color-scheme: dark) { body {background:#0f0f11; color:#e3e4e6} }
+          .codex-usage-hud-collapsed {display:grid}''' + css.replace('${rootId}', 'hud'))
+        page.add_script_tag(content=pill)
+        line = page.locator('[data-field=requestLine]')
+        for theme in ("light", "dark"):
+            page.emulate_media(color_scheme=theme)
+            for width in (54, 64, 72, 120, 240, 320):
+                page.locator('[data-panel]').evaluate('(n,w) => n.style.width = w + "px"', width)
+                for units, exact, compact in [
+                    (1000.02, "1000,02", "1000,02"), (1000.01, "1000,01", "1000,01"),
+                    (199.97, "199,97", "199,97"), (199.969028, "199,969028", "199,97"),
+                    (199.968942, "199,968942", "199,97"), (10000.01, "10000,01", "10000,01"),
+                    (0.000001, "0,000001", "<0,01"), (0.0000001, "<0,000001", "<0,01"),
+                    (None, "60%", "60%"),
+                ]:
+                    if units is None:
+                        data = {"available": True, "weekly": {"usedPercent": 20}, "monthly": {"usedPercent": 40}}
+                        expected = "Tokenplan · Осталось " + exact if width >= 240 else "TP · Ост. " + compact
+                    else:
+                        data = {"available": True, "billingSource": "wallet", "walletUnits": units}
+                        expected = "Tokenplan · Кошелёк " + exact + " ед." if width >= 240 else "TP · " + compact + " ед."
+                    if width < 116:
+                        expected = "TP " + compact
+                    page.evaluate("tp => renderTokenplanPill(document, {tokenplan: tp})", data)
+                    assert line.inner_text() == expected, (theme, width, units)
+                    assert line.locator(".tokenplan-pill-name:visible").inner_text() == expected.split()[0]
+                    assert line.evaluate('''n => {
+                      const range = document.createRange();
+                      range.selectNodeContents(n);
+                      const text = range.getBoundingClientRect(), box = n.closest('[data-panel]').getBoundingClientRect();
+                      return n.scrollWidth <= n.clientWidth && text.width > 0 && text.left >= box.left && text.right <= box.right;
+                    }'''), (theme, width, expected)
         browser.close()
 
 
-def test_keyboard_toggle_returns_focus_to_tokenplan():
-    # РИСК: используем разметку и обработчики поставки без геометрии и хранилища Codex.
-    from codex_usage_hud.renderer_assets.layout_markup import TEXT
-    script = read_renderer_template()
-    toggle = script[script.index('if (action.dataset.action !== "toggle") return;'):].split('\n    });', 1)[0]
-    escape = script[script.index('if (event.key === "Escape") {\n        const modal = document.getElementById(settingsModalId);'):].split('const modelSelect =', 1)[0]
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
-        page = browser.new_page()
-        page.set_content('''<style>[data-expanded=false] .codex-usage-hud-expanded-shell,
-          [data-expanded=true] .codex-usage-hud-collapsed {display:none}</style><main></main>''')
-        page.add_script_tag(content=TEXT + '''
-          const PANEL = {request:{className:'request'}}, composerBadgeEnabled=false;
-          const root=document.querySelector('main'), settingsModalId='settings';
-          function setPanelState() {} function applyPanelToggleGeometry() {} function scheduleLayoutReport() {}
-          root.innerHTML=panelMarkup('request','','Tokenplan');
-          root.addEventListener('keydown', event=>{''' + escape + '''});
-          root.addEventListener('click', event=>{
-            const action=event.target.closest('[data-action]');
-        ''' + toggle + '});')
-        main = page.locator('.codex-usage-hud-main')
-        main.focus()
-        for key in ('Escape', 'Enter', 'Space'):
-            page.keyboard.press('Enter')
-            assert page.locator('.codex-usage-hud-panel-header:focus').count() == 1
-            page.keyboard.press(key)
-            assert main.evaluate('node => node === document.activeElement && node.checkVisibility()')
-        browser.close()
-
-
-def test_pill_clears_previous_subscription_on_denial():
-    # РИСК: проверяем код поставляемого рендера в Chromium, не размещение в Codex.
+def test_no_stale_amount_or_action_after_identity_switch():
+    # РИСК: смена состояний панели без живого ключа и сети.
     script = read_renderer_template()
     pill = script[script.index('function renderTokenplanPill('):script.index('function applyCurrentSessionPayload(')]
-    budget = script[script.index('function renderTopProgress('):].split('let installed = false;', 1)[0]
-    fields = ['requestLine', 'requestLineExpanded', 'tokenplanPlan', 'tokenplanWeek',
-              'tokenplanMonth', 'tokenplanPeriod', 'tokenplanError', 'topCollapsedProgress']
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         page = browser.new_page()
-        page.set_content(''.join(f'<div data-field="{field}"></div>' for field in fields))
-        page.add_script_tag(content='''
-          const ctx = {lifecycle: {frame() {}}}, topClass = 'top';
-          function setText(root, field, value) { root.querySelector(`[data-field="${field}"]`).textContent = value; }
-          function draw(tokenplan) {
-            renderTokenplanPill(document, {tokenplan});
-            renderTopProgress(document, {tokenplan});
-          }
-        ''' + pill + budget)
-        page.evaluate('draw({available:true, plan:"Previous",weekly:{usedPercent:17,limitPercent:50},monthly:{usedPercent:41}})')
-        assert 'Previous' in page.inner_text('body') and '17%' in page.inner_text('body')
-        page.evaluate('draw({available:false,error:"Tokenplan: ключ отклонён (401)"})')
-        text = page.inner_text('body')
-        assert text.count('Tokenplan · нужен вход') == 2 and '401' in text
-        assert 'Previous' not in text and '%' not in text
-        page.evaluate('draw(null)')
-        assert page.inner_text('body').count('Tokenplan · нет данных') == 2
+        page.set_content('<a class="codex-usage-hud-main"><span data-field="requestLine"></span></a>')
+        page.add_script_tag(content=pill)
+        main = page.locator("a")
+        for data, expected, link in [
+            ({"available": True, "billingSource": "wallet", "walletUnits": 199.969028}, "Кошелёк 199,969028 ед.", None),
+            ({"error": "Нет активной подписки"}, "Проверить баланс", "https://tokenplan.aipomogator.ru/wallet"),
+            ({"error": "Tokenplan: ключ отклонён (401)"}, "Войти через установщик", None),
+            ({"error": "Tokenplan: шлюз недоступен"}, "Нет связи", None),
+            (None, "Нет данных", None),
+        ]:
+            page.evaluate("tp => renderTokenplanPill(document,{tokenplan:tp})", data)
+            assert expected in main.inner_text()
+            assert main.get_attribute("href") == link
+            if not (data or {}).get("available"):
+                assert "199" not in main.inner_text() + main.get_attribute("aria-label")
         browser.close()
