@@ -2128,12 +2128,12 @@ TEXT = r"""
     const week = tp.weekly?.usedPercent;
     let full, short, mini, tiny, label, link = "";
     if (tp.available && tp.billingSource === "wallet" && Number.isFinite(tp.walletUnits) && tp.walletUnits >= 0) {
-      const units = tp.walletUnits > 0 && tp.walletUnits < 0.01 ? "<0,01" : decimal(tp.walletUnits, 2);
-      full = "Кошелёк " + units + " ед.";
-      short = units + " ед.";
-      mini = short;
-      tiny = units.length <= 6 ? units : "Кошелёк";
-      label = "В кошельке осталось " + units + " ед.";
+      const units = tp.walletUnits;
+      const exact = units > 0 && units < 0.000001 ? "<0,000001" : decimal(units, 6);
+      tiny = units > 0 && units < 0.01 ? "<0,01" : decimal(units, 2);
+      short = mini = tiny + " ед.";
+      full = "Кошелёк " + exact + " ед.";
+      label = "В кошельке осталось " + exact + " ед.";
     } else if (tp.available && Number.isFinite(month) && month >= 0 && Number.isFinite(week) && week >= 0) {
       const left = percent(Number(Math.max(0, 100 - month).toFixed(10)));
       full = "Осталось " + left;
@@ -2180,6 +2180,7 @@ TEXT = r"""
       brand.className = "tokenplan-pill-name";
       brand.textContent = name;
       span.append(brand, (size === "tiny" ? " " : " · ") + value);
+      if (size === "tiny") span.style.setProperty("--tokenplan-chars", String(span.textContent.length));
       return span;
     };
     node.replaceChildren(item("full", "Tokenplan", full), item("short", "Tokenplan", short), item("mini", "TP", mini), item("tiny", "TP", tiny));

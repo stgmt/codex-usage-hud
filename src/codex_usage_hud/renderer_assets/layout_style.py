@@ -1537,7 +1537,7 @@ TEXT = r"""
           #${rootId} [data-panel="request"] [data-field="outputSpeed"] {
             display: none !important;
           }
-          #${rootId} .tokenplan-pill-name { font-weight: 650; }
+          #${rootId} .tokenplan-pill-name { font: inherit; font-weight: 650; }
           #${rootId} .tokenplan-full { display: inline; }
           #${rootId} .tokenplan-short, #${rootId} .tokenplan-mini, #${rootId} .tokenplan-tiny { display: none; }
           @container tokenplan-slot (width < 240px) {
@@ -1550,11 +1550,15 @@ TEXT = r"""
           }
           @container tokenplan-slot (width < 116px) {
             #${rootId} .tokenplan-mini { display: none; }
-            #${rootId} .tokenplan-tiny { display: inline; font-size: 11px; }
-          }
-          @container tokenplan-slot (width < 72px) {
-            #${rootId} .tokenplan-tiny .tokenplan-pill-name { display: none; }
-            #${rootId} .codex-usage-hud-main[href] .tokenplan-tiny .tokenplan-pill-name { display: inline; }
+            #${rootId} [data-panel="request"] .codex-usage-hud-main { padding: 0; }
+            #${rootId} .tokenplan-tiny {
+              display: inline;
+              font: inherit;
+              /* Fit the TP mark and the entire amount without measuring the DOM on resize. */
+              font-size: min(11px, calc(170cqi / max(10, var(--tokenplan-chars))));
+              font-variant-numeric: tabular-nums;
+              letter-spacing: -0.02em;
+            }
           }
           #${rootId} .codex-usage-hud-budget-rails {
             display: grid;

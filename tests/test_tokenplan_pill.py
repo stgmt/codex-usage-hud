@@ -131,13 +131,63 @@ def test_pill_fits_native_model_gap_when_sidebar_opens():
             for width in (375, 240, 190, 180, 154, 144, 120, 116, 95, 72, 64, 54, 375):
                 page.locator('[data-panel]').evaluate('(n,w) => n.style.width = w + "px"', width)
                 main = page.locator(".codex-usage-hud-main")
-                if width >= 72 or main.get_attribute("href"):
-                    assert ("Tokenplan" if width >= 190 else "TP") in main.inner_text()
+                assert ("Tokenplan" if width >= 190 else "TP") in main.inner_text()
                 assert main.inner_text().strip()
                 assert page.locator('[data-panel]').evaluate('n=>getComputedStyle(n).backdropFilter') == 'none'
                 assert page.locator('[data-field=requestLine]').evaluate('n=>n.scrollWidth <= n.clientWidth'), (width,main.inner_text())
                 assert 'Tokenplan' in main.get_attribute('aria-label')
                 assert main.evaluate('(n,w) => n.getBoundingClientRect().right <= 403+w && n.scrollWidth <= n.clientWidth', width)
+        browser.close()
+
+
+def test_tiny_pill_keeps_brand_and_changing_balance_in_both_themes():
+    # РИСК: границы слота и цвета Codex заданы в тестовом DOM, без запуска Desktop.
+    script = read_renderer_template()
+    start = script.index('/* Tokenplan fork: single composer pill')
+    css = script[start:script.index('#${rootId} .codex-usage-hud-budget-rails', start)]
+    pill = script[script.index('function renderTokenplanPill('):script.index('function applyCurrentSessionPayload(')]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.set_content('''<div class="ProseMirror" contenteditable="true"></div><div id="hud">
+          <div data-panel="request" data-expanded="false">
+            <div class="codex-usage-hud-collapsed"><a class="codex-usage-hud-main">
+              <span class="codex-usage-hud-line" data-field="requestLine"></span></a></div>
+          </div></div>''')
+        page.add_style_tag(content='''* {box-sizing:border-box}
+          body {background:#f7f8fb; color:#171717}
+          @media (prefers-color-scheme: dark) { body {background:#0f0f11; color:#e3e4e6} }
+          .codex-usage-hud-collapsed {display:grid}''' + css.replace('${rootId}', 'hud'))
+        page.add_script_tag(content=pill)
+        line = page.locator('[data-field=requestLine]')
+        for theme in ("light", "dark"):
+            page.emulate_media(color_scheme=theme)
+            for width in (54, 64, 72, 120, 240, 320):
+                page.locator('[data-panel]').evaluate('(n,w) => n.style.width = w + "px"', width)
+                for units, exact, compact in [
+                    (1000.02, "1000,02", "1000,02"), (1000.01, "1000,01", "1000,01"),
+                    (199.97, "199,97", "199,97"), (199.969028, "199,969028", "199,97"),
+                    (199.968942, "199,968942", "199,97"), (10000.01, "10000,01", "10000,01"),
+                    (0.000001, "0,000001", "<0,01"), (0.0000001, "<0,000001", "<0,01"),
+                    (None, "60%", "60%"),
+                ]:
+                    if units is None:
+                        data = {"available": True, "weekly": {"usedPercent": 20}, "monthly": {"usedPercent": 40}}
+                        expected = "Tokenplan · Осталось " + exact if width >= 240 else "TP · Ост. " + compact
+                    else:
+                        data = {"available": True, "billingSource": "wallet", "walletUnits": units}
+                        expected = "Tokenplan · Кошелёк " + exact + " ед." if width >= 240 else "TP · " + compact + " ед."
+                    if width < 116:
+                        expected = "TP " + compact
+                    page.evaluate("tp => renderTokenplanPill(document, {tokenplan: tp})", data)
+                    assert line.inner_text() == expected, (theme, width, units)
+                    assert line.locator(".tokenplan-pill-name:visible").inner_text() == expected.split()[0]
+                    assert line.evaluate('''n => {
+                      const range = document.createRange();
+                      range.selectNodeContents(n);
+                      const text = range.getBoundingClientRect(), box = n.closest('[data-panel]').getBoundingClientRect();
+                      return n.scrollWidth <= n.clientWidth && text.width > 0 && text.left >= box.left && text.right <= box.right;
+                    }'''), (theme, width, expected)
         browser.close()
 
 
@@ -152,7 +202,7 @@ def test_no_stale_amount_or_action_after_identity_switch():
         page.add_script_tag(content=pill)
         main = page.locator("a")
         for data, expected, link in [
-            ({"available": True, "billingSource": "wallet", "walletUnits": 199.969028}, "Кошелёк 199,97 ед.", None),
+            ({"available": True, "billingSource": "wallet", "walletUnits": 199.969028}, "Кошелёк 199,969028 ед.", None),
             ({"error": "Нет активной подписки"}, "Проверить баланс", "https://tokenplan.aipomogator.ru/wallet"),
             ({"error": "Tokenplan: ключ отклонён (401)"}, "Войти через установщик", None),
             ({"error": "Tokenplan: шлюз недоступен"}, "Нет связи", None),

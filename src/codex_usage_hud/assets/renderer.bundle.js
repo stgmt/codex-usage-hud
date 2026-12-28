@@ -4726,12 +4726,12 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     const week = tp.weekly?.usedPercent;
     let full, short, mini, tiny, label, link = "";
     if (tp.available && tp.billingSource === "wallet" && Number.isFinite(tp.walletUnits) && tp.walletUnits >= 0) {
-      const units = tp.walletUnits > 0 && tp.walletUnits < 0.01 ? "<0,01" : decimal(tp.walletUnits, 2);
-      full = "Кошелёк " + units + " ед.";
-      short = units + " ед.";
-      mini = short;
-      tiny = units.length <= 6 ? units : "Кошелёк";
-      label = "В кошельке осталось " + units + " ед.";
+      const units = tp.walletUnits;
+      const exact = units > 0 && units < 0.000001 ? "<0,000001" : decimal(units, 6);
+      tiny = units > 0 && units < 0.01 ? "<0,01" : decimal(units, 2);
+      short = mini = tiny + " ед.";
+      full = "Кошелёк " + exact + " ед.";
+      label = "В кошельке осталось " + exact + " ед.";
     } else if (tp.available && Number.isFinite(month) && month >= 0 && Number.isFinite(week) && week >= 0) {
       const left = percent(Number(Math.max(0, 100 - month).toFixed(10)));
       full = "Осталось " + left;
@@ -4778,6 +4778,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       brand.className = "tokenplan-pill-name";
       brand.textContent = name;
       span.append(brand, (size === "tiny" ? " " : " · ") + value);
+      if (size === "tiny") span.style.setProperty("--tokenplan-chars", String(span.textContent.length));
       return span;
     };
     node.replaceChildren(item("full", "Tokenplan", full), item("short", "Tokenplan", short), item("mini", "TP", mini), item("tiny", "TP", tiny));
@@ -20758,7 +20759,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           #${rootId} [data-panel="request"] [data-field="outputSpeed"] {
             display: none !important;
           }
-          #${rootId} .tokenplan-pill-name { font-weight: 650; }
+          #${rootId} .tokenplan-pill-name { font: inherit; font-weight: 650; }
           #${rootId} .tokenplan-full { display: inline; }
           #${rootId} .tokenplan-short, #${rootId} .tokenplan-mini, #${rootId} .tokenplan-tiny { display: none; }
           @container tokenplan-slot (width < 240px) {
@@ -20771,11 +20772,15 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           }
           @container tokenplan-slot (width < 116px) {
             #${rootId} .tokenplan-mini { display: none; }
-            #${rootId} .tokenplan-tiny { display: inline; font-size: 11px; }
-          }
-          @container tokenplan-slot (width < 72px) {
-            #${rootId} .tokenplan-tiny .tokenplan-pill-name { display: none; }
-            #${rootId} .codex-usage-hud-main[href] .tokenplan-tiny .tokenplan-pill-name { display: inline; }
+            #${rootId} [data-panel="request"] .codex-usage-hud-main { padding: 0; }
+            #${rootId} .tokenplan-tiny {
+              display: inline;
+              font: inherit;
+              /* Fit the TP mark and the entire amount without measuring the DOM on resize. */
+              font-size: min(11px, calc(170cqi / max(10, var(--tokenplan-chars))));
+              font-variant-numeric: tabular-nums;
+              letter-spacing: -0.02em;
+            }
           }
           #${rootId} .codex-usage-hud-budget-rails {
             display: grid;
