@@ -96,7 +96,7 @@ def test_snapshot_parses_gateway_usage_without_leaking_key(credential_home):
     }
 
     def fake_urlopen(request, timeout=0):
-        assert request.get_header("X-tokenplan-usage-view") == "remaining"
+        assert request.get_header("X-tokenplan-usage-view") is None
         assert request.full_url == "https://gateway.example/api/client/usage"
         assert request.get_header("Authorization") == "Bearer tp-secret-test"
         return _FakeResponse(json.dumps(payload).encode("utf-8"))

@@ -67,7 +67,6 @@ def _fetch(credential: dict[str, Any]) -> dict[str, Any]:
         base + "/api/client/usage",
         headers={
             "Accept": "application/json",
-            "X-Tokenplan-Usage-View": "remaining",
             "User-Agent": "codex-usage-hud-tokenplan/1.0",
         },
     )

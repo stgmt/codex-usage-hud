@@ -43,7 +43,7 @@ Codex plugin, not as a separate product.
   the native caption font and colour. Show `week 12% · mo 38%` without a brand,
   account name or expanded card. In tight spaces keep both labelled values.
 - Use `weekly.used_percent` and `monthly.used_percent` as supplied by
-  `GET /api/client/usage` with `X-Tokenplan-Usage-View: remaining`. Both values
+  the standard `GET /api/client/usage` response. Both values
   are shares of the monthly budget. The first is a rolling seven-day period.
   Round down and show `<1%` for a positive value below one. Only the exhausted
   month gets `mo 100% !`.
