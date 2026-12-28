@@ -71,6 +71,7 @@ class RendererLoopState:
     request_rows_session_id: str = ""
     pending_refresh_plan: RefreshPlan = field(default_factory=RefreshPlan)
     pending_retry_not_before: float = 0.0
+    tokenplan_refresh_at: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,6 +222,14 @@ class RendererTickSampler:
         events = list(normalized.events)
         self.state.activity_wake_pending = normalized.activity_wake_reason
         _, plan = reduce_events(self.state, events)
+        if (
+            self.state.tokenplan_refresh_at is not None
+            and started_at >= self.state.tokenplan_refresh_at
+            and self.state.latest_snapshot is not None
+        ):
+            # The inline balance is drawn by the current-session view. Reuse
+            # the last snapshot on an idle wake instead of rescanning history.
+            plan.request_domains("currentSession")
         if (
             self.ports.background_response_pending(
                 self.state.settings_command_status
@@ -467,6 +476,7 @@ class RendererRefreshPorts:
         lambda _selection_seq, _observation_key, _succeeded: None
     )
     retry_active_session_update: Callable[[], None] = lambda: None
+    tokenplan_deadline: Callable[[], float | None] = lambda: None
 
 
 class RendererRefreshExecutor:
@@ -645,6 +655,8 @@ class RendererRefreshExecutor:
         if not payload:
             return True
         if self.ports.push_domain_payload(payload):
+            if "currentSession" in domains:
+                self.state.tokenplan_refresh_at = self.ports.tokenplan_deadline()
             self._consume_delivered_session_index(domains)
             if "backgroundUsage" in domains and (
                 self.state.settings_command_status.get(
@@ -758,6 +770,8 @@ class RendererRefreshExecutor:
                 + self.ports.active_work_after_session_seconds
             )
             self.ports.wake()
+        else:
+            self.state.tokenplan_refresh_at = self.ports.tokenplan_deadline()
         if self.ports.background_response_pending(
             self.state.settings_command_status
         ):

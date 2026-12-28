@@ -87,6 +87,11 @@ class RendererWaitPlanner:
                 probe_in=self.ports.probe_in(),
                 heal_in=self.ports.heal_in(),
                 recovery_in=self.ports.recovery_in(),
+                # When CDP is blocked its pending plan already owns the retry.
+                tokenplan_at=(
+                    None if self.state.pending_refresh_plan.has_work
+                    else self.state.tokenplan_refresh_at
+                ),
             ),
             idle_wait_enabled=self.ports.idle_wait_enabled(
                 snapshot,
@@ -113,6 +118,7 @@ class ScheduledDeadlines:
     probe_in: float | None = None
     heal_in: float | None = None
     recovery_in: float | None = None
+    tokenplan_at: float | None = None
 
 
 def scheduled_wait_delay(
@@ -152,6 +158,8 @@ def scheduled_wait_delay(
         delay = min(delay, max(0.05, float(deadlines.heal_in)))
     if deadlines.recovery_in is not None:
         delay = min(delay, max(0.05, float(deadlines.recovery_in)))
+    if deadlines.tokenplan_at is not None:
+        delay = min(delay, max(0.05, deadlines.tokenplan_at - now))
     return delay
 
 

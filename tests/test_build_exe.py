@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TOOLS_ROOT = PROJECT_ROOT / "tools"
@@ -37,6 +37,26 @@ class BootstrapSourceTests(unittest.TestCase):
 
 
 class PyInstallerCommandTests(unittest.TestCase):
+    def test_archive_rejects_stale_renderer_refresh_code(self) -> None:
+        # РИСК: имитируем чтение архива, проверяем сравнение с настоящими
+        # исходниками без запуска PyInstaller и исполняемого файла.
+        source = PROJECT_ROOT / "src" / "codex_usage_hud"
+        reader = Mock()
+        package = reader.CArchiveReader.return_value
+        package.extract.return_value = (source / "assets" / "renderer.bundle.js").read_bytes()
+        archive = package.open_embedded_archive.return_value
+        archive.toc = {"codex_usage_hud." + path.stem for path in source.glob("*.py") if path.stem != "updater"}
+        with patch.dict(sys.modules, {"PyInstaller.archive.readers": reader}):
+            for stale in ("renderer_event_loop", "renderer_wait", "renderer_runtime", "tokenplan_usage"):
+                def extract(module: str):
+                    name = module.rsplit(".", 1)[-1]
+                    data = b"pass" if name == stale else (source / (name + ".py")).read_bytes()
+                    return compile(data, name + ".py", "exec", dont_inherit=True)
+
+                archive.extract.side_effect = extract
+                with self.subTest(stale=stale), self.assertRaisesRegex(RuntimeError, "Stale packaged HUD module: " + stale):
+                    build_exe.verify_tokenplan_archive(Path("test.exe"))
+
     def test_command_keeps_analysis_pinned_to_src_and_excludes_repo_junk(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             temp_root = Path(temp_dir)

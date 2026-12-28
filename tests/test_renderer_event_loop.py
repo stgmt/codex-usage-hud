@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import io
+import json
 import logging
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+from urllib.error import HTTPError
 
 import pytest
 
@@ -24,6 +27,7 @@ from codex_usage_hud.renderer_event_loop import (
     snapshot_refresh_decision,
 )
 from codex_usage_hud import renderer_event_loop
+from codex_usage_hud import tokenplan_usage
 from codex_usage_hud.renderer_event_normalization import (
     NormalizedEventBatch,
     event_bus_timestamp,
@@ -2113,6 +2117,86 @@ def test_refresh_executor_records_failed_push() -> None:
     assert state.failures == 1
     connection_failure.assert_called_once_with()
     record_failure.assert_called_once_with(1)
+
+
+def test_tokenplan_idle_deadline_refreshes_only_current_session_and_stops_after_denial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # РИСК: подменены часы, HTTP-ответы и отправка в CDP. Проверяем кэш,
+    # планирование и данные для отрисовки без живого аккаунта и браузера.
+    clock = SimpleNamespace(now=10.0)
+    now = lambda: clock.now
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setattr(tokenplan_usage, "time", SimpleNamespace(monotonic=now))
+    monkeypatch.setattr(tokenplan_usage, "_cache", {})
+
+    def wallet(units: float) -> io.BytesIO:
+        return io.BytesIO(json.dumps({"account": {
+            "has_active_subscription": False, "billing_source": "wallet", "wallet_units": units,
+        }}).encode())
+
+    denied = HTTPError("https://gateway.example", 401, "", {"Content-Type": "application/json"},
+                       io.BytesIO(b'{"error":{"type":"new_api_error","message":"invalid","code":""}}'))
+    request = MagicMock(side_effect=[wallet(199.969028), wallet(199.940396), denied])
+    monkeypatch.setattr(tokenplan_usage._gateway, "open", request)
+    state = RendererLoopState()
+    sampler = RendererTickSampler(state, replace(
+        _sampler_ports(event_bus=RuntimeEventBus(clock=now), update_state={"phase": "idle"}),
+        monotonic=now,
+    ))
+    planner = RendererWaitPlanner(state, RendererWaitPorts(
+        monotonic=now, base_delay=lambda *_: 1.0, idle_wait_enabled=lambda *_: True,
+        idle_wait_seconds=30.0, reminder_in=lambda: None, keepalive_in=lambda: None,
+        daemon_at=lambda: None, failure_limit=lambda: 3, background_response_pending=lambda _: False,
+        probe_in=lambda: None, heal_in=lambda: None,
+    ))
+    sent = []
+
+    def send(payload):
+        sent.append(payload)
+        return True
+
+    executor = RendererRefreshExecutor(state, replace(
+        _refresh_ports(fresh=ParsedSession()), monotonic=now,
+        tokenplan_deadline=tokenplan_usage.tokenplan_refresh_at,
+        push_full=lambda fresh, _: send(payload_from_snapshot(fresh).to_json()),
+        build_domain_payload=lambda fresh, tick: payload_from_snapshot(fresh).to_domain_json(
+            *tick.event_refresh_request.domains),
+        push_domain_payload=send,
+    ))
+    executor.apply(sampler.sample(), False)
+    clock.now += 90
+    assert not sampler.sample().event_refresh_request.has_work
+    request.assert_not_called()
+    (tmp_path / "tokenplan").mkdir()
+    (tmp_path / "tokenplan/credential.json").write_text(json.dumps({
+        "api_key": "test-key", "token_id": "17", "gateway_base": "https://gateway.example/v1",
+    }))
+    executor.apply(sampler.sample(), False)
+    assert sent[-1]["tokenplan"]["walletUnits"] == 199.969028
+    clock.now += 59
+    executor.apply(sampler.sample(), False)  # A cached full update cannot postpone expiry.
+    idle = sampler.sample()
+    assert not idle.event_refresh_request.has_work
+    assert request.call_count == 1
+    assert planner.compute(state.latest_snapshot, idle, False) == 1.0
+    clock.now += 1
+    due = sampler.sample()
+    assert not due.runtime_events and not due.event_refresh_request.snapshot
+    assert due.event_refresh_request.domains == {"currentSession"}
+    assert executor.apply_domains(due)
+    assert request.call_count == 2
+    assert set(sent[-1]["payloadDomains"]) == {"currentSession"}
+    assert sent[-1]["payloadDomains"]["currentSession"]["tokenplan"]["walletUnits"] == 199.940396
+    assert not sampler.sample().event_refresh_request.has_work
+    clock.now += 60
+    assert executor.apply_domains(sampler.sample())
+    assert request.call_count == 3
+    rejected = sent[-1]["payloadDomains"]["currentSession"]["tokenplan"]
+    assert not rejected["available"] and "walletUnits" not in rejected
+    clock.now += 90
+    assert not sampler.sample().event_refresh_request.has_work
+    assert request.call_count == 3
 
 
 def test_refresh_executor_applies_partial_domain_and_clears_matching_response() -> None:
