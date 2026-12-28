@@ -108,6 +108,12 @@ def _key_rejected(response: urllib.error.HTTPError) -> bool:
             and isinstance(error.get("message"), str) and bool(error["message"].strip()))
 
 
+def tokenplan_refresh_at() -> float | None:
+    """Monotonic expiry for the last connected profile, without file or network I/O."""
+    with _cache_lock:
+        return _cache.get("refresh_at")
+
+
 def tokenplan_snapshot() -> dict[str, Any]:
     """Return cached Tokenplan usage; never raises, never leaks the key."""
     with _cache_lock:
@@ -130,8 +136,10 @@ def tokenplan_snapshot() -> dict[str, Any]:
         # this one. Do not hold the lock while waiting for the gateway.
         request = object()
         _cache.update(identity=identity, request=request)
+    refreshable = False
     try:
         credential = json.loads(source)
+        refreshable = bool(isinstance(credential, dict) and credential.get("api_key") and credential.get("gateway_base"))
         try:
             value = _fetch(credential)
         except ValueError:
@@ -141,6 +149,8 @@ def tokenplan_snapshot() -> dict[str, Any]:
             denied = _key_rejected(error)
         finally:
             error.close()
+        if denied:
+            refreshable = False
         if denied and credential.get("token_id"):
             value = _error("Tokenplan: ключ отклонён (401)")
         elif denied:
@@ -165,5 +175,6 @@ def tokenplan_snapshot() -> dict[str, Any]:
         if not same_login:
             _cache.clear()
             return _error("Tokenplan: вход изменился")
-        _cache.update(at=time.monotonic(), value=value)
+        at = time.monotonic()
+        _cache.update(at=at, value=value, refresh_at=at + _CACHE_TTL_SECONDS if refreshable else None)
         return dict(value)

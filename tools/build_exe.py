@@ -325,7 +325,7 @@ def verify_tokenplan_archive(output_exe: Path) -> None:
     if package.extract(str(Path('codex_usage_hud') / 'assets' / renderer.name)) != renderer.read_bytes():
         raise RuntimeError('Packaged renderer differs from the checked-out bundle')
     for name in ('cli_app', 'codex_app_runtime', 'daemon_runtime', 'instance_lock', 'tokenplan_usage', 'runtime_commands', 'renderer_runtime',
-                 'renderer_runtime_assembly', 'runtime_orchestration'):
+                 'renderer_runtime_assembly', 'renderer_event_loop', 'renderer_wait', 'runtime_orchestration'):
         code = archive.extract('codex_usage_hud.' + name)
         expected = compile((source / (name + '.py')).read_bytes(), code.co_filename, 'exec', dont_inherit=True)
         if code != expected:
