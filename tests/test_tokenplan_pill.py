@@ -174,6 +174,7 @@ def test_native_inline_controls_follow_model_text_and_live_footer_width():
               a:hover {text-decoration:underline}
               #permissions {width:36px}
               #model {margin-left:auto; width:201px}
+              #model .truncate {color:rgba(128,128,128,0.65)}
               #send {margin-left:4px}
               @media (prefers-color-scheme:light) {body{color:#222;background:#fafafa} main{background:#eee}}
             """)
@@ -206,7 +207,10 @@ def test_native_inline_controls_follow_model_text_and_live_footer_width():
                     assert abs(rect["y"] + rect["height"]/2 - caption["y"] - caption["height"]/2) <= 1
                     assert rect["x"] + rect["width"] <= model.bounding_box()["x"]
                     assert rect["x"] >= page.locator("#permissions").bounding_box()["x"] + 36
-                assert line.evaluate(style) == native.evaluate(style)
+                expected = native.evaluate(style)
+                expected[5] = page.locator(".ProseMirror").evaluate("n => getComputedStyle(n).color")
+                assert line.evaluate(style) == expected
+                assert gear.evaluate("n => getComputedStyle(n).color") == expected[5]
                 assert line.evaluate("n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight")
                 assert line.bounding_box()["x"] + line.bounding_box()["width"] <= gear.bounding_box()["x"]
                 assert gear.bounding_box()["width"] == gear.bounding_box()["height"] == 28

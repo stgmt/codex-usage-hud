@@ -881,9 +881,12 @@ TEXT = r"""
           );
         const label = trigger?.querySelector("span.truncate.whitespace-nowrap") || trigger || composer;
         const style = getComputedStyle(label);
+        // The picker's effort caption may be translucent. Use the native
+        // editor foreground for an actionable control, even on a light theme.
+        const ink = getComputedStyle(composer.querySelector(".ProseMirror") || composer).color;
         for (const [name, value] of Object.entries({
           family: style.fontFamily, size: style.fontSize, weight: style.fontWeight,
-          height: style.lineHeight, spacing: style.letterSpacing, ink: style.color,
+          height: style.lineHeight, spacing: style.letterSpacing, ink,
         })) {
           const key = "--tp-" + name;
           if (panel.style.getPropertyValue(key) !== value) panel.style.setProperty(key, value);
