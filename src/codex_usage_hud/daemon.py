@@ -29,6 +29,7 @@ MIN_DAEMON_POLL_MS = 100
 _TH32CS_SNAPPROCESS = 0x00000002
 _SYNCHRONIZE = 0x00100000
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_PROCESS_COMMAND_LINE_INFORMATION = 60
 _WAIT_OBJECT_0 = 0x00000000
 _WAIT_TIMEOUT = 0x00000102
 _MAX_PATH = 260
@@ -84,6 +85,14 @@ class ProcessExitMonitor(Protocol):
 
     def close(self) -> None:
         """Release monitor resources."""
+
+
+class _UnicodeString(ctypes.Structure):
+    _fields_ = [
+        ("length", wintypes.USHORT),
+        ("maximum_length", wintypes.USHORT),
+        ("buffer", ctypes.c_void_p),
+    ]
 
 
 class _ProcessEntry32W(ctypes.Structure):
@@ -272,6 +281,41 @@ class WindowsProcessListener:
         ]
         self.kernel32.WaitForSingleObject.restype = wintypes.DWORD
 
+        try:
+            query = ctypes.WinDLL("ntdll").NtQueryInformationProcess
+            query.argtypes = [
+                wintypes.HANDLE, wintypes.ULONG, ctypes.c_void_p,
+                wintypes.ULONG, ctypes.POINTER(wintypes.ULONG),
+            ]
+            query.restype = wintypes.LONG
+            self._query_process = query
+        except (AttributeError, OSError):
+            self._query_process = None
+
+    def _root_command_line(self, pid: int) -> str:
+        # Ask Windows only for the command line of a candidate Desktop root.
+        # This needs the same limited query access as the image lookup and
+        # avoids starting PowerShell/CIM while Desktop itself is loading.
+        query = getattr(self, "_query_process", None)
+        if query is None:
+            return ""
+        process = self.kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not process:
+            return ""
+        try:
+            data = ctypes.create_string_buffer(65536 + ctypes.sizeof(_UnicodeString))
+            size = wintypes.ULONG()
+            if query(process, _PROCESS_COMMAND_LINE_INFORMATION, data, len(data), ctypes.byref(size)) < 0:
+                return ""
+            result = _UnicodeString.from_buffer(data)
+            offset = (result.buffer or 0) - ctypes.addressof(data)
+            if (offset < ctypes.sizeof(_UnicodeString) or result.length % 2
+                    or offset + result.length > min(size.value, len(data))):
+                return ""
+            return data.raw[offset:offset + result.length].decode("utf-16-le", errors="replace")
+        finally:
+            self.kernel32.CloseHandle(process)
+
     def _process_image_path(self, pid: int) -> str:
         query = getattr(self.kernel32, "QueryFullProcessImageNameW", None)
         if not callable(query):
@@ -335,21 +379,36 @@ class WindowsProcessListener:
             pid: main for pid, main in self._main_process_cache.items()
             if pid in parents
         }
-        if any(pid not in self._main_process_cache for pid in roots):
+        unknown = roots.difference(self._main_process_cache)
+        if unknown:
             from .codex_app_runtime import (
+                CodexDesktopProcess,
                 audited_running_codex_desktop_processes,
                 is_codex_desktop_main_process,
             )
 
-            try:
-                audited = audited_running_codex_desktop_processes()
-            except RuntimeError as exc:
-                raise ProcessListenerError(str(exc)) from exc
-            for process in audited:
-                if process.pid in roots and process.command_line:
-                    self._main_process_cache[process.pid] = (
-                        is_codex_desktop_main_process(process)
-                    )
+            for pid, name in zip(pids, names):
+                if pid not in unknown:
+                    continue
+                command = self._root_command_line(pid)
+                if command:
+                    image = self._process_image_path(pid)
+                    if Path(image).name.casefold() == name.casefold() and is_codex_client_process(name, image):
+                        process = CodexDesktopProcess(pid, name, image, command)
+                        self._main_process_cache[pid] = is_codex_desktop_main_process(process)
+            # If Windows cannot provide a command line, retain the previous
+            # audit. A process name or parent PID alone is never sufficient.
+            unknown.difference_update(self._main_process_cache)
+            if unknown:
+                try:
+                    audited = audited_running_codex_desktop_processes()
+                except RuntimeError as exc:
+                    raise ProcessListenerError(str(exc)) from exc
+                for process in audited:
+                    if process.pid in unknown and process.command_line:
+                        self._main_process_cache[process.pid] = (
+                            is_codex_desktop_main_process(process)
+                        )
         main_rows = [
             (pid, name) for pid, name in zip(pids, names)
             if pid in roots and self._main_process_cache.get(pid, False)

@@ -474,6 +474,17 @@ def run_daemon(
     manager = services.manager_factory(poll_ms=args.daemon_poll_ms)
     shutdown = ShutdownCoordinator()
     _configure_manager_shutdown(manager, shutdown)
+    listener_delay = 1.0
+
+    def stop_after_listener_error() -> bool:
+        # A failed audit says nothing about whether Desktop is already open.
+        # Keep the daemon, launch port and shutdown signal across the retry.
+        nonlocal listener_delay
+        _LOGGER.warning("daemon_listener_unavailable retry_seconds=%s", listener_delay)
+        stop = shutdown.wait(listener_delay)
+        listener_delay = min(listener_delay * 2, 15.0)
+        return stop
+
     startup_decision = services.startup_decision or daemon_startup_decision
     renderer = services.run_renderer
     hud = services.run_hud
@@ -502,20 +513,16 @@ def run_daemon(
             lifetime.enter_context(_tray_lifetime(tray_factory, shutdown))
             if services.activate_providers is not None:
                 services.activate_providers()
-            try:
-                startup = startup_decision(args, manager)
-            except KeyboardInterrupt:
-                return 130
-            except ProcessListenerError as exc:
-                _LOGGER.exception("daemon_listener_failed fallback=%s", exc)
-                return hud(
-                    args,
-                    lock_already_held=True,
-                    hide_until_attached=True,
-                    overlay_handoff=overlay_handoff,
-                    shutdown_coordinator=shutdown,
-                )
-
+            while True:
+                try:
+                    startup = startup_decision(args, manager)
+                    listener_delay = 1.0
+                    break
+                except KeyboardInterrupt:
+                    return 130
+                except ProcessListenerError:
+                    if stop_after_listener_error():
+                        return 0
             if shutdown.is_requested():
                 return 0
             if startup.mode == DEFAULT_DAEMON_STARTUP_CANCEL:
@@ -580,15 +587,11 @@ def run_daemon(
                             return 0
                 except KeyboardInterrupt:
                     return 130
-                except ProcessListenerError as exc:
-                    _LOGGER.exception("daemon_listener_failed fallback=%s", exc)
-                    return hud(
-                        args,
-                        lock_already_held=True,
-                        hide_until_attached=True,
-                        overlay_handoff=overlay_handoff,
-                        shutdown_coordinator=shutdown,
-                    )
+                except ProcessListenerError:
+                    if stop_after_listener_error():
+                        return 0
+                    continue
+                listener_delay = 1.0
                 session_pid = _manager_primary_pid(manager)
                 if session_pid and session_pid != checked_pid:
                     tokenplan_auth.start_release_check()
