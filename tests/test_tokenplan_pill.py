@@ -254,5 +254,13 @@ def test_account_menu_dispatch_and_identity_change():
             for (name, data), action, key in zip(commands, ["tokenplanLogin", "tokenplanLogout", "tokenplanLogin"], ["b", "a", "b"]):
                 assert name == "bridge" and data["action"] == action and data["sessionKey"] == key
                 assert set(data) == {"id", "createdAt", "action", "sessionKey"}
+            # A server denial can change canLogout without changing the file.
+            _show(page, dict(active, sessionKey="b", error="Нет подписки"))
+            assert main.get_by_role("link").is_visible()
+            gear.click()
+            menu.get_by_text("Выйти из Токенплана").click(timeout=1500)
+            _show(page, signed_out)
+            activate.press("Enter", timeout=1500)
+            assert page.evaluate("messages.slice(-2).map(([,d]) => d.action)") == ["tokenplanLogout", "tokenplanLogin"]
             page.close()
         browser.close()

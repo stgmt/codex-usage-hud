@@ -2288,7 +2288,9 @@ TEXT = r"""
     }
     const logout = Boolean(usage.canLogout);
     if (usage.authState === "busy" || gear.tpSession !== usage.sessionKey || gear.tpLogout !== logout) menu.hidePopover();
-    if (gear.tpSubmitted && gear.tpSubmitted !== usage.sessionKey && usage.authState !== "busy") {
+    // A server-side revocation can flip the action before the local key changes.
+    if (gear.tpSubmitted && usage.authState !== "busy" &&
+        (gear.tpSubmitted !== usage.sessionKey || gear.tpLogout !== logout)) {
       gear.tpSubmitted = null;
       if (usage.authState === "error" && usage.authMessage) {
         requestAnimationFrame(() => {
