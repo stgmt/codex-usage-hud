@@ -212,11 +212,14 @@ def test_renderer_session_startup_failure_closes_partial_resources_in_reverse() 
     assert order == ["bridge", "client", "updates", "overlay", "context"]
 
 
-def test_cold_desktop_exit_during_first_retry_closes_loading_window(tmp_path) -> None:
+@pytest.mark.parametrize("initially_missing", [False, True])
+def test_cold_desktop_exit_during_first_retry_closes_loading_window(tmp_path, initially_missing) -> None:
     # РИСК: подменены окно, диспетчер процессов и транспорт. Пробуем
     # фактическую сборку сессии, цикл повторов и завершение его ресурсов.
     loading = MagicMock()
-    daemon = SimpleNamespace(codex_is_running=MagicMock(return_value=False))
+    daemon = SimpleNamespace(codex_is_running=MagicMock(side_effect=(
+        [True, True, False] if initially_missing else [False]
+    )))
     client = SimpleNamespace(
         last_status="failed", last_error="URLError: <urlopen error timed out>",
         update_startup=MagicMock(return_value=False), close=MagicMock(),
@@ -236,25 +239,70 @@ def test_cold_desktop_exit_during_first_retry_closes_loading_window(tmp_path) ->
         bridge_factory=lambda *_args, **_kwargs: bridge,
         snapshot_builder=MagicMock(return_value=ParsedSession()),
     )
+    plans = []
+    if initially_missing:
+        plans.extend([RendererStartupPlan(
+            scenario=runtime_orchestration.RENDERER_STARTUP_RESTART_REQUIRED,
+            reason="running-codex-has-no-verified-cdp-target",
+        )] * 2)
+    plans.append(RendererStartupPlan(
+        scenario=RENDERER_STARTUP_ATTACH if initially_missing else runtime_orchestration.RENDERER_STARTUP_ATTACH_OBSERVED,
+        port=9229, port_source="test",
+    ))
+    shutdown = SimpleNamespace(is_requested=lambda: False, wait=MagicMock(return_value=False))
     with (
         patch.object(runtime_orchestration, "_renderer_startup_plan",
-                     return_value=RendererStartupPlan(
-                         scenario=runtime_orchestration.RENDERER_STARTUP_ATTACH_OBSERVED,
-                         port=9229, port_source="test")),
+                     side_effect=plans),
+        patch.object(renderer_runtime, "windows_session_locked", return_value=False, create=True),
+        patch.object(renderer_runtime, "_wait_for_renderer_restart_request",
+                     side_effect=AssertionError("unexpected restart prompt")),
+        patch.object(runtime_orchestration, "launch_codex_app",
+                     side_effect=AssertionError("relaunch would discard work")),
         patch.object(runtime_orchestration, "_prepare_codex_window_for_renderer",
                      return_value=(True, "visible", "", 123)),
         patch.object(runtime_orchestration, "_wait_for_visible_codex_window",
-                     return_value=(True, "visible", "", 123)),
+                     return_value=(not initially_missing, "waiting" if initially_missing else "visible", "", 123)),
     ):
         result = run_renderer_hud_session(
-            SimpleNamespace(), lock_already_held=True, daemon_manager=daemon,
-            services=services, loading_feedback=loading,
+            SimpleNamespace(no_startup_prompt=initially_missing),
+            lock_already_held=True, daemon_manager=daemon, services=services,
+            shutdown_coordinator=shutdown, loading_feedback=loading,
         )
     assert result == runtime_orchestration.DAEMON_RESTART_REQUESTED
-    daemon.codex_is_running.assert_called_once()
+    assert daemon.codex_is_running.call_count == len(plans)
+    assert shutdown.wait.call_count == len(plans) - 1
     client.update_startup.assert_called_once()
     client.close.assert_called_once()
     loading.close.assert_called_once()
+
+
+@pytest.mark.parametrize("scenario", [
+    runtime_orchestration.RENDERER_STARTUP_RESTART_REQUIRED,
+    runtime_orchestration.RENDERER_STARTUP_RELAUNCH_OBSERVED,
+    runtime_orchestration.RENDERER_STARTUP_UPDATE_RESTARTED,
+])
+@pytest.mark.parametrize("exit_desktop", [False, True])
+def test_cold_desktop_silent_wait_stops_on_shutdown_or_pid_change(exit_desktop, scenario):
+    missing = RendererStartupPlan(
+        scenario=scenario,
+        reason="running-codex-has-no-verified-cdp-target",
+    )
+    manager = SimpleNamespace(codex_is_running=MagicMock(return_value=False))
+    shutdown = SimpleNamespace(is_requested=lambda: False, wait=MagicMock(return_value=not exit_desktop))
+    with (
+        patch.object(runtime_orchestration, "_renderer_startup_plan", return_value=missing) as classify,
+        patch.object(renderer_runtime.renderer_runtime_assembly, "create_renderer_session_base",
+                     side_effect=AssertionError("unverified renderer")),
+        patch.object(runtime_orchestration, "launch_codex_app",
+                     side_effect=AssertionError("unexpected launch")),
+    ):
+        result = run_renderer_hud_session(
+            SimpleNamespace(no_startup_prompt=True), lock_already_held=True,
+            daemon_manager=manager, shutdown_coordinator=shutdown,
+        )
+    assert result == (runtime_orchestration.DAEMON_RESTART_REQUESTED if exit_desktop else 0)
+    classify.assert_called_once()
+    shutdown.wait.assert_called_once()
 
 
 def test_renderer_session_loop_controls_schedule_and_reset_response_retry() -> None:

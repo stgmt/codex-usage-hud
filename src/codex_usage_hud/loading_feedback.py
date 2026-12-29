@@ -231,12 +231,7 @@ class HudLoadingFeedback:
 
 
 def _loading_feedback_enabled(args: object | None = None) -> bool:
-    # ``--no-startup-prompt`` used to suppress a modal startup choice.  The
-    # renderer-only flow no longer has that choice: this lightweight status
-    # card is the only place where an already-running, non-CDP Codex asks for
-    # an explicit restart.
-    del args
-    return sys.platform.startswith("win") or sys.platform == "darwin"
+    return sys.platform == "darwin" and not getattr(args, "no_startup_prompt", False)
 
 
 def _create_loading_feedback(

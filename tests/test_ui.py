@@ -6442,9 +6442,9 @@ with tempfile.TemporaryDirectory() as temp_dir:
 
             self.assertTrue(state_path.exists())
 
-    def test_no_startup_prompt_flag_does_not_hide_restart_card(self) -> None:
+    def test_no_startup_prompt_flag_disables_the_restart_card(self) -> None:
         with patch.object(sys, "platform", "win32"):
-            self.assertTrue(
+            self.assertFalse(
                 loading_feedback._loading_feedback_enabled(
                     SimpleNamespace(no_startup_prompt=True)
                 )

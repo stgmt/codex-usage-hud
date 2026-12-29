@@ -91,10 +91,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-startup-prompt",
         action="store_true",
-        help=(
-            "Deprecated compatibility flag. Renderer startup no longer uses a "
-            "modal startup choice."
-        ),
+        default=sys.platform.startswith("win"),
+        help="Connect in the background without startup windows (default on Windows).",
     )
     parser.add_argument(
         "--compact",
