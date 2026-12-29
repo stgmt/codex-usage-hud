@@ -173,7 +173,7 @@ def test_account_menu_dispatch_and_identity_change():
             main = _show(page, active)
             gear = page.get_by_role("button", name="Настройки Токенплана")
             menu = page.get_by_role("menu")
-            for width in (54, 64):
+            for width in (32, 54, 64):
                 panel = page.locator("[data-panel]")
                 panel.evaluate("(p,w) => p.style.width=w+'px'", width)
                 for data, action in [(active, "Выйти из Токенплана"),
