@@ -371,8 +371,10 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                     if windows_session_locked():
                         continue
                     startup_plan = classify()
-                    if startup_plan.scenario == ports.RENDERER_STARTUP_LAUNCH:
-                        return ports.DAEMON_RESTART_REQUESTED
+                # The daemon owns the initial user-requested launch. If the
+                # window vanished after wait_for_codex, respect that exit.
+                if managed and startup_plan.scenario == ports.RENDERER_STARTUP_LAUNCH:
+                    return ports.DAEMON_RESTART_REQUESTED
             except (OSError, RuntimeError) as exc:
                 if local_loading is not None:
                     local_loading.close()
@@ -607,12 +609,12 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                 return ports.HUD_SUSPEND_FOR_SESSION_LOCK
             try:
                 wait_for_window = cold_start_attach or (sys.platform.startswith('win') and (not codex_was_running))
-                launch_if_missing = False
-                if local_loading is not None and not seamless_recovery:
-                    local_loading.update(title='Переключение на HUD' if cold_start_attach else 'Запуск HUD', message='Вывожу главное окно Codex на передний план для инжекции HUD…')
-                window_prepared, window_status, window_reason, window_hwnd = ports._prepare_codex_window_for_renderer(timeout_seconds=ports.RENDERER_WINDOW_PREPARE_TIMEOUT_SECONDS, launch_if_missing=launch_if_missing)
-                if not window_prepared:
-                    ports._LOGGER.info('renderer_hud_window_prepare_best_effort_failed status=%s hwnd=%s reason=%s', window_status, window_hwnd, window_reason)
+                if not quiet:
+                    if local_loading is not None and not seamless_recovery:
+                        local_loading.update(title='Переключение на HUD' if cold_start_attach else 'Запуск HUD', message='Вывожу главное окно Codex на передний план для инжекции HUD…')
+                    window_prepared, window_status, window_reason, window_hwnd = ports._prepare_codex_window_for_renderer(timeout_seconds=ports.RENDERER_WINDOW_PREPARE_TIMEOUT_SECONDS, launch_if_missing=False)
+                    if not window_prepared:
+                        ports._LOGGER.info('renderer_hud_window_prepare_best_effort_failed status=%s hwnd=%s reason=%s', window_status, window_hwnd, window_reason)
                 if wait_for_window:
                     if local_loading is not None and not seamless_recovery:
                         local_loading.update(title='Переключение на HUD' if cold_start_attach else 'Запуск HUD', message='Жду главное окно Codex и готовность отладочного порта…')

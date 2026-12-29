@@ -259,7 +259,7 @@ def test_cold_desktop_exit_during_first_retry_closes_loading_window(tmp_path, in
         patch.object(runtime_orchestration, "launch_codex_app",
                      side_effect=AssertionError("relaunch would discard work")),
         patch.object(runtime_orchestration, "_prepare_codex_window_for_renderer",
-                     return_value=(True, "visible", "", 123)),
+                     return_value=(True, "visible", "", 123)) as activate,
         patch.object(runtime_orchestration, "_wait_for_visible_codex_window",
                      return_value=(not initially_missing, "waiting" if initially_missing else "visible", "", 123)),
     ):
@@ -269,6 +269,7 @@ def test_cold_desktop_exit_during_first_retry_closes_loading_window(tmp_path, in
             shutdown_coordinator=shutdown, loading_feedback=loading,
         )
     assert result == runtime_orchestration.DAEMON_RESTART_REQUESTED
+    assert activate.call_count == int(not initially_missing)
     assert daemon.codex_is_running.call_count == len(plans)
     assert shutdown.wait.call_count == len(plans) - 1
     client.update_startup.assert_called_once()
@@ -303,6 +304,23 @@ def test_cold_desktop_silent_wait_stops_on_shutdown_or_pid_change(exit_desktop, 
     assert result == (runtime_orchestration.DAEMON_RESTART_REQUESTED if exit_desktop else 0)
     classify.assert_called_once()
     shutdown.wait.assert_called_once()
+
+
+def test_cold_desktop_closed_between_daemon_wait_and_first_check_stays_closed():
+    # РИСК: моделируем исчезновение процесса сразу после wait_for_codex.
+    # Настоящий Codex во время этого теста запускаться не должен.
+    empty = RendererStartupPlan(scenario=runtime_orchestration.RENDERER_STARTUP_LAUNCH, port=9229)
+    with (
+        patch.object(runtime_orchestration, "_renderer_startup_plan", return_value=empty),
+        patch.object(runtime_orchestration, "launch_codex_app", return_value=False) as launch,
+    ):
+        result = run_renderer_hud_session(
+            SimpleNamespace(no_startup_prompt=True), lock_already_held=True,
+            daemon_manager=SimpleNamespace(codex_is_running=MagicMock(return_value=False)),
+            shutdown_coordinator=SimpleNamespace(is_requested=lambda: False),
+        )
+    launch.assert_not_called()
+    assert result == runtime_orchestration.DAEMON_RESTART_REQUESTED
 
 
 def test_renderer_session_loop_controls_schedule_and_reset_response_retry() -> None:
