@@ -245,6 +245,23 @@ def test_native_inline_controls_follow_model_text_and_live_footer_width():
             update(dict(active, **_usage(12, 38)))
             assert line.inner_text() in ("week 76% · mo 62%", "w 76% · m 62%")
             assert_aligned()
+            # A theme transition can finish after the renderer has positioned
+            # the footer. Neither the slot nor the usage payload changes.
+            page.add_style_tag(content="""
+                body {transition: color 350ms linear}
+                html[data-theme=contrast] body {color: rgb(40, 73, 110)}
+            """)
+            for mode in ("contrast", theme):
+                page.evaluate("""async mode => {
+                    document.documentElement.dataset.theme = mode;
+                    await Promise.all(document.body.getAnimations().map(a => a.finished));
+                }""", mode)
+                assert_aligned()
+                assert "76%" in line.inner_text() and "62%" in line.inner_text()
+            page.add_style_tag(content=".ProseMirror {color:var(--color-text-foreground, inherit)}")
+            for ink in ("#eeeedd", "#222233", ""):
+                page.evaluate("ink => document.documentElement.style.setProperty('--color-text-foreground', ink)", ink)
+                assert_aligned()
             update(dict(authState="signedOut", sessionKey="b", canLogout=False))
             login = line.get_by_role("button", name=title)
             assert login.inner_text() == "Активировать"

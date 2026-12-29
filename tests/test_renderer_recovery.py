@@ -370,6 +370,57 @@ def test_system_notice_is_non_interactive_and_has_its_own_projection() -> None:
     assert "action" not in item
 
 
+@pytest.mark.parametrize("kind", ["notice", "reminder"])
+def test_unavailable_helper_does_not_arm_idle_refresh(tmp_path, kind) -> None:
+    # The Windows Tokenplan package runs the renderer without PySide6.
+    clock = _Clock()
+    overlay = DesktopWorkOverlay(
+        item_limit=0, clock=clock, runtime_dir=lambda: tmp_path,
+        state_path=tmp_path / "overlay.json", runtime_available=lambda: False,
+        diagnostic_sink=MagicMock(),
+    )
+    with patch.object(overlay, "_start") as start:
+        for _ in range(2):
+            if kind == "notice":
+                assert not overlay.show_system_notice(
+                    title="Codex", message="Renderer unresponsive", dismissible=True,
+                )
+            else:
+                assert not overlay.update_rest_reminder({"bubbleVisible": True, "phase": "prompt"})
+            clock.sleep(60)
+            overlay.keep_alive()
+            assert overlay.next_keep_alive_seconds() is None
+            assert not overlay.clear_system_notice()
+            assert not overlay.update_rest_reminder(None)
+        start.assert_not_called()
+        assert not (tmp_path / "overlay.json").exists()
+
+
+def test_notice_without_sessions_still_refreshes_when_helper_available(tmp_path) -> None:
+    # РИСК: процесс вывода заменён двойником. Состояние и таймер настоящие.
+    clock = _Clock()
+    overlay = DesktopWorkOverlay(
+        item_limit=0, clock=clock, runtime_dir=lambda: tmp_path,
+        state_path=tmp_path / "overlay.json", runtime_available=lambda: True,
+    )
+    helper = SimpleNamespace(poll=lambda: None)
+    with (
+        patch.object(clock, "time", clock.monotonic, create=True),
+        patch.object(overlay, "_theme_payload", return_value={}),
+        patch.object(overlay, "_ensure_helper_healthy"),
+        patch.object(overlay, "_start", side_effect=lambda: setattr(overlay, "_process", helper)),
+        patch.object(overlay, "_wait_for_helper_ready", return_value=True),
+        patch("codex_usage_hud.desktop_overlay.write_json_object") as write,
+    ):
+        assert overlay.show_system_notice(title="Codex", message="Waiting")
+        clock.sleep(60)
+        overlay.keep_alive()
+        assert write.call_count == 2
+        state = write.call_args.args[1]
+        assert state["items"] == []
+        assert state["systemNotice"]["message"] == "Waiting"
+
+
 def test_system_notice_preserves_existing_items_and_overlay_process() -> None:
     overlay = DesktopWorkOverlay(item_limit=2)
     existing_items = [{"id": "cli-session", "status": "running"}]

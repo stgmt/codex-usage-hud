@@ -1470,8 +1470,11 @@ TEXT = r"""
           ))) #${rootId} [data-panel="request"] {
             display: none !important;
           }
-          #${rootId} [data-panel="request"] {
+          #${rootId} .codex-usage-hud-panel[data-panel="request"] {
             background: transparent !important;
+            /* Keep the native foreground live across theme transitions, even
+               when the composer does not move and no usage update arrives. */
+            color: var(--color-text-foreground, inherit);
             min-width: 0 !important;
             backdrop-filter: none;
           }
@@ -1508,7 +1511,7 @@ TEXT = r"""
             padding: 0;
             border: 0;
             background: transparent;
-            color: var(--tp-ink, var(--codex-usage-hud-text, inherit));
+            color: inherit;
             font-family: var(--tp-family, system-ui);
             font-size: var(--tp-size, 13px);
             font-weight: var(--tp-weight, 400);
