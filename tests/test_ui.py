@@ -16487,7 +16487,19 @@ class DaemonLifecycleTests(unittest.TestCase):
             loading = MagicMock()
             loading.offer_codex_restart.return_value = False
             with (
-                patch("codex_usage_hud.runtime_orchestration._codex_processes_running", return_value=True),
+                # РИСК: подключение к уже запущенному Codex. Задаём проверенный
+                # порт явно, чтобы тест не выбирал окно или порт компьютера CI.
+                patch(
+                    "codex_usage_hud.runtime_orchestration._renderer_startup_plan",
+                    return_value=runtime_orchestration.RendererStartupPlan(
+                        scenario=runtime_orchestration.RENDERER_STARTUP_ATTACH,
+                        port=9229, port_source="test",
+                    ),
+                ),
+                patch(
+                    "codex_usage_hud.runtime_orchestration._validate_renderer_cdp_candidate",
+                    return_value=(True, ""),
+                ),
                 patch(
                     "codex_usage_hud.runtime_orchestration._prepare_codex_window_for_renderer",
                     return_value=(True, "visible", "", 123),
@@ -16518,6 +16530,7 @@ class DaemonLifecycleTests(unittest.TestCase):
         wait_renderer.assert_called_once()
         self.assertTrue(wait_renderer.call_args.kwargs["retry_until_ready"])
         self.assertGreaterEqual(wait_renderer.call_args.kwargs["timeout_seconds"], 5.0)
+        self.assertNotIn("startup_running", wait_renderer.call_args.kwargs)
         wait_window.assert_not_called()
         fake_client.close.assert_called_once()
         fake_bridge.close.assert_called_once()

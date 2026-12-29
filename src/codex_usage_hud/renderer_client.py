@@ -11,12 +11,14 @@ from pathlib import Path
 import threading
 import time
 from typing import Any, Callable
+from urllib.error import URLError
 
 from .config import UserConfig
 from .core.connection_health import ConnectionHealth, PROBE_TIMEOUT_SECONDS
 from .core.parser import ParsedSession
 from .core.runtime_errors import RuntimeErrorEvent
 from .platforms.cdp_probe import (
+    CodexPageNotReady,
     cdp_port_from_env,
     install_new_document_script,
     list_targets,
@@ -143,6 +145,7 @@ class RendererHudClient:
         self.target_cache_seconds = max(0.0, float(target_cache_seconds))
         self.enabled = renderer_enabled_from_env() if enabled is None else bool(enabled)
         self.last_status = "idle" if self.enabled else "disabled"
+        self.startup_pending = False
         self.last_error = ""
         self.last_update_metrics: dict[str, object] = {}
         self.last_bootstrap_metrics: dict[str, object] = {}
@@ -735,6 +738,21 @@ class RendererHudClient:
         except Exception:
             return
 
+    def _recovery_gate(self, *, startup_retry: bool) -> bool | None:
+        """A probe-only tick is useful to the event loop, never an attach ACK."""
+        if self._quiesced:
+            result = False
+        elif self._degraded:
+            result = self._degraded_tick()
+        elif self._warming:
+            result = self._warmup_tick()
+        else:
+            return None
+        if startup_retry:
+            self.startup_pending = True
+            return False
+        return result
+
     def update(
         self,
         snapshot: ParsedSession,
@@ -764,12 +782,9 @@ class RendererHudClient:
         request_rows_limit: int = 30,
         startup_retry: bool = False,
     ) -> bool:
-        if self._quiesced:
-            return False
-        if self._degraded:
-            return self._degraded_tick()
-        if self._warming:
-            return self._warmup_tick()
+        gate = self._recovery_gate(startup_retry=startup_retry)
+        if gate is not None:
+            return gate
         started = time.perf_counter()
         if not startup_retry:
             deferred = self._update_gate_state()
@@ -842,6 +857,7 @@ class RendererHudClient:
 
     def update_startup(self, snapshot: ParsedSession) -> bool:
         """Try a cold-start payload without poisoning the normal retry gate."""
+        self.startup_pending = False
         return self.update(snapshot, startup_retry=True)
 
     def show_startup(self, payload: dict[str, object]) -> bool:
@@ -854,12 +870,10 @@ class RendererHudClient:
         *,
         startup_retry: bool = False,
     ) -> bool:
-        if self._quiesced:
-            return False
-        if self._degraded:
-            return self._degraded_tick()
-        if self._warming:
-            return self._warmup_tick()
+        # A session lock may have arrived while building the payload.
+        gate = self._recovery_gate(startup_retry=startup_retry)
+        if gate is not None:
+            return gate
         if not self.enabled:
             self.last_status = "disabled"
             return False
@@ -873,6 +887,8 @@ class RendererHudClient:
             lock = threading.Lock()
             self._update_lock = lock
         if not lock.acquire(blocking=False):
+            if startup_retry:
+                self.startup_pending = True
             self._defer_update("busy", 0.0)
             return False
         update_ok = False
@@ -983,7 +999,7 @@ class RendererHudClient:
                 active_session_binding_primed = True
                 wait_ready = getattr(self._active_session_binding, "wait_ready", None)
                 if callable(wait_ready) and not wait_ready(self.timeout_seconds):
-                    raise RuntimeError(
+                    raise TimeoutError(
                         "renderer active-session binding was not ready"
                     )
             stage = "payload_apply"
@@ -1094,6 +1110,11 @@ class RendererHudClient:
             self.last_status = "failed"
             self.last_error = f"{type(exc).__name__}: {exc}"
             if startup_retry:
+                cause = exc.reason if isinstance(exc, URLError) else exc
+                self.startup_pending = (
+                    isinstance(cause, (TimeoutError, ConnectionError, CodexPageNotReady))
+                    or stage == "renderer_unresponsive"
+                )
                 # A splash page is an expected transient during a launched
                 # Desktop cold start. Keep each probe eligible for the next
                 # attempt instead of entering the normal 1/2/30 second gate.
@@ -1784,8 +1805,9 @@ def wait_for_renderer(
     retry_interval_seconds: float = RENDERER_STARTUP_RETRY_INTERVAL_SECONDS,
     monotonic: Callable[[], float] | None = None,
     sleep: Callable[[float], None] | None = None,
+    startup_running: Callable[[bool], bool] | None = None,
 ) -> bool:
-    """Attach once, or retry startup within the caller's bounded budget."""
+    """Only a live, daemon-owned cold start may outlast the fast retry budget."""
     clock = monotonic or time.monotonic
     wait = sleep or time.sleep
     if callable(progress_callback) and not retry_until_ready:
@@ -1805,8 +1827,11 @@ def wait_for_renderer(
     update_ms = 0.0
     attempts = 0
     attached = False
+    slow_delay = 0.0
     deadline = clock() + max(0.0, float(timeout_seconds))
     while True:
+        if attempts and startup_running is not None and not startup_running(bool(slow_delay)):
+            break
         attempts += 1
         attempt_started = time.perf_counter()
         if retry_until_ready:
@@ -1823,15 +1848,20 @@ def wait_for_renderer(
         if str(getattr(client, "last_status", "") or "") == "disabled":
             break
         remaining = deadline - clock()
-        if remaining <= 0.0:
+        if remaining > 0.0:
+            wait(min(max(0.01, float(retry_interval_seconds)), remaining))
+            continue
+        if startup_running is None or not client.startup_pending:
             break
-        wait(min(max(0.01, float(retry_interval_seconds)), remaining))
+        slow_delay = min(10.0, slow_delay * 2) if slow_delay else 1.0
+        wait(slow_delay)
     metrics = {
         "totalMs": (time.perf_counter() - started) * 1000.0,
         "snapshotBuildMs": snapshot_ms,
         "hudUpdateMs": update_ms,
         "attempts": attempts,
         "retryUntilReady": bool(retry_until_ready),
+        "slowStart": bool(slow_delay),
         "attached": bool(attached),
         "update": dict(getattr(client, "last_update_metrics", {}) or {}),
     }

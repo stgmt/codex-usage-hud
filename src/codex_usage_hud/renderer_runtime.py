@@ -633,7 +633,31 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                     initial_wait_kwargs['retry_until_ready'] = True
                 elif renderer_startup_visible or initial_bootstrapped:
                     initial_wait_kwargs['progress_callback'] = startup_feedback.progress
-                renderer_attached = False
+                loop_state = RendererLoopState()
+                loop_controls = RendererSessionLoopControls(
+                    state=loop_state, monotonic=services.clock.monotonic,
+                    response_pending=ports._has_pending_background_usage_response,
+                    response_retry_delay=ports._background_usage_response_retry_delay_seconds,
+                    exit_event=exit_requested, restart_event=restart_requested, overlay=work_overlay,
+                    daemon_restart_result=ports.DAEMON_RESTART_REQUESTED if daemon_manager is not None else 0,
+                    restart_codex_event=restart_codex_requested,
+                    restart_codex_result=ports.HUD_SWITCH_TO_RENDERER_RESTART_CODEX,
+                    daemon_manager=daemon_manager, daemon_failure_exception=ProcessListenerError,
+                    unavailable_result=ports.RENDERER_HUD_UNAVAILABLE,
+                )
+                startup_exit = None
+                if cold_start_attach and daemon_manager is not None:
+                    def startup_running(slow: bool) -> bool:
+                        nonlocal startup_exit, local_loading
+                        if slow and local_loading is not None:
+                            local_loading.close()
+                            local_loading = None
+                        if exit_requested.is_set():
+                            return False
+                        startup_exit = loop_controls.daemon_tick()
+                        return startup_exit is None
+
+                    initial_wait_kwargs.update(startup_running=startup_running, sleep=exit_requested.wait)
                 # The native loading bubble only reports startup progress; it
                 # is not an attach acknowledgement. Existing Codex + valid CDP
                 # must still perform the real Renderer probe before the
@@ -641,6 +665,12 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                 renderer_attached = wait_for_renderer(client, snapshot_or_error, **initial_wait_kwargs)
                 if session_lock_requested.is_set():
                     return ports.HUD_SUSPEND_FOR_SESSION_LOCK
+                if exit_requested.is_set():
+                    return 0
+                if startup_exit is not None:
+                    if local_loading is not None:
+                        local_loading.close()
+                    return startup_exit
                 if not renderer_attached:
                     original_error = client.last_error
                     # A timeout is not evidence that debug mode is disabled.
@@ -665,6 +695,12 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                     ports._append_renderer_diagnostic('initial_connect_failed', status=client.last_status, error=client.last_error, display_mode=display_mode, daemon_mode=daemon_manager is not None, initial_timeout_seconds=initial_timeout, cdp_timeout_seconds=getattr(client, 'timeout_seconds', None), cold_start_attach=cold_start_attach, renderer_attach_attempts=getattr(client, 'last_attach_metrics', {}).get('attempts'))
                     return ports.RENDERER_HUD_UNAVAILABLE
                 else:
+                    if cold_start_attach:
+                        metrics = getattr(client, 'last_attach_metrics', {})
+                        ports._append_renderer_diagnostic(
+                            'renderer_startup_attached', attempts=metrics.get('attempts'),
+                            elapsed_ms=metrics.get('totalMs'), slow_start=metrics.get('slowStart'),
+                        )
                     ports._remember_successful_renderer_cdp_port(getattr(client, 'port', None))
                     clear_notice = getattr(work_overlay, 'clear_system_notice', None)
                     if callable(clear_notice):
@@ -689,8 +725,6 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                 if local_loading is not None:
                     local_loading.close()
                 command_pump.start()
-                loop_state = RendererLoopState()
-                loop_controls = RendererSessionLoopControls(state=loop_state, monotonic=services.clock.monotonic, response_pending=ports._has_pending_background_usage_response, response_retry_delay=ports._background_usage_response_retry_delay_seconds, exit_event=exit_requested, restart_event=restart_requested, overlay=work_overlay, daemon_restart_result=ports.DAEMON_RESTART_REQUESTED if daemon_manager is not None else 0, restart_codex_event=restart_codex_requested, restart_codex_result=ports.HUD_SWITCH_TO_RENDERER_RESTART_CODEX, daemon_manager=daemon_manager, daemon_failure_exception=ProcessListenerError, unavailable_result=ports.RENDERER_HUD_UNAVAILABLE)
                 def escalate_renderer_hung(reason: str) -> None:
                     if restart_codex_requested.is_set():
                         return
