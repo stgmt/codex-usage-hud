@@ -2134,7 +2134,7 @@ TEXT = r"""
     };
     const week = remaining(usage?.weekly);
     const month = remaining(usage?.monthly, 100);
-    const label = inactive ? "Купить Токенплан"
+    const label = inactive ? "Активировать Токенплан"
       : "Осталось на неделю " + week + ", на месяц " + month;
     if (panel.getAttribute("aria-label") === label && line.firstChild) return;
     panel.setAttribute("aria-label", label);

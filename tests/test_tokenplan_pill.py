@@ -112,7 +112,7 @@ def test_footer_aligns_before_model_and_preserves_both_values_in_narrow_slots():
                 (_usage(12, 38), ["week 76%", "mo 62%"]),
                 (_usage(100, 100), ["week 0%", "mo 0%"]),
                 (_usage(.1, .2), ["week 99%", "mo 99%"]),
-                ({"error": "Нет подписки"}, ["Купить Токенплан"]),
+                ({"error": "Нет подписки"}, ["Активировать Токенплан"]),
                 ({}, ["week —", "mo —"]),
             ]:
                 main = _show(page, data)
@@ -138,7 +138,7 @@ def test_no_stale_usage_or_action_after_identity_switch():
         for data, expected in [
             (_usage(11, 33), "week 78% · mo 67%"),
             (_usage(22, 44), "week 56% · mo 56%"),
-            ({"error": "Нет подписки"}, "Купить Токенплан"),
+            ({"error": "Нет подписки"}, "Активировать Токенплан"),
             (_usage(12, 100), "week 76% · mo 0%"),
             ({"error": "ключ отклонён (401)"}, "week — · mo —"),
             ({"error": "шлюз недоступен"}, "week — · mo —"),
@@ -147,7 +147,7 @@ def test_no_stale_usage_or_action_after_identity_switch():
             main = _show(page, data)
             assert main.inner_text() == expected
             link = main.locator("a")
-            if expected == "Купить Токенплан":
+            if expected == "Активировать Токенплан":
                 assert link.get_attribute("href") == "https://tokenplan.aipomogator.ru/dashboard/overview#billing"
                 link.click(trial=True, timeout=1500)
             else:
