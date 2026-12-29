@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from codex_usage_hud import daemon_runtime, native_panel as panel
 from codex_usage_hud.cli_app import build_parser
-from codex_usage_hud.daemon import ProcessListenerError, ProcessSnapshot
+from codex_usage_hud.daemon import ProcessSnapshot
 from codex_usage_hud.instance_lock import HudMutexBusyError
 
 
@@ -60,51 +60,79 @@ def test_activation_dispatches_only_the_current_action(logged_in):
         assert args["action"] == ("tokenplanLogout" if logged_in else "tokenplanLogin")
 
 
-@pytest.mark.parametrize("installer,initial,expected", [
-    (True, (), True), (False, (), False), (True, (98,), False), (False, (98,), False),
-])
-def test_only_setup_can_open_an_absent_desktop(monkeypatch, installer, initial, expected):
-    services, manager, shutdown = Mock(), Mock(), Mock()
-    manager.snapshot.side_effect = [
-        ProcessListenerError("scan"), ProcessSnapshot(bool(initial), initial),
-        ProcessSnapshot(True, (98,)), ProcessSnapshot(True, (99,)),
-    ]
-    shutdown.is_requested.return_value = False
-    shutdown.wait.side_effect = [False, False, False, True]
-    show, update = Mock(), Mock()
-    monkeypatch.setattr(panel, "_present", show)
-    monkeypatch.setattr(panel.tokenplan_auth, "start_release_check", update)
-    assert panel.watch_desktop(manager, shutdown, services, installer=installer) == 0
+@pytest.mark.parametrize("found,expected", [(True, False), (False, True)])
+def test_setup_activates_once_without_owning_any_future_session(monkeypatch, tmp_path, found, expected):
+    pending = tmp_path / "tokenplan/hud" / ("a"*32 + ".pending")
+    pending.parent.mkdir(parents=True)
+    pending.touch()
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setenv("TOKENPLAN_HUD_LAUNCH", "a"*32)
+    monkeypatch.setenv("TOKENPLAN_DESKTOP_OWNER", "91:8123456789")
+    services = Mock()
+    services.manager_factory.return_value.snapshot.return_value = ProcessSnapshot(found)
+    services.launch.return_value = True
+    args = build_parser().parse_args(["--daemon", "--native-panel"])
+    with patch.object(panel, "_present") as show:
+        assert daemon_runtime.run_daemon(args, services=services) == 0
+        assert pending.with_suffix(".claimed").exists()
+        services.lock_factory.assert_not_called()
+        show.assert_not_called()
     if expected:
         services.launch.assert_called_once_with(debugger=False)
     else:
         services.launch.assert_not_called()
-    services.restart_codex.assert_not_called()
-    assert [c.args[0] for c in show.call_args_list] == [*initial, 98, 99]
-    assert update.call_count == 2
 
 
-@pytest.mark.parametrize("ticket", [True, False])
-def test_worker_and_installer_share_one_daemon(monkeypatch, tmp_path, ticket):
-    args = build_parser().parse_args(["--daemon", "--native-panel"])
-    monkeypatch.delenv("TOKENPLAN_HUD_LAUNCH", raising=False)
-    if ticket:
-        pending = tmp_path / "tokenplan/hud" / ("a"*32 + ".pending")
-        pending.parent.mkdir(parents=True)
-        pending.touch()
-        monkeypatch.setenv("CODEX_HOME", str(tmp_path))
-        monkeypatch.setenv("TOKENPLAN_HUD_LAUNCH", "a"*32)
+@pytest.mark.parametrize("identity", ["", "95", "0:1", "95:0", "-1:45", "9999999999:10"])
+def test_worker_without_matching_instance_cannot_acquire_a_session(monkeypatch, identity):
+    monkeypatch.setenv("TOKENPLAN_DESKTOP_OWNER", identity)
     services = Mock()
-    services.lock_factory.return_value = nullcontext()
-    with patch.object(panel, "watch_desktop", return_value=0) as watch:
+    assert panel.watch_desktop(Mock(), Mock(), services, installer=False) == 2
+    services.lock_factory.assert_not_called()
+    services.launch.assert_not_called()
+
+
+@pytest.mark.parametrize("exited", [True, False])
+def test_fast_profile_switch_only_the_new_worker_acquires_its_target(monkeypatch, exited):
+    monkeypatch.delenv("TOKENPLAN_HUD_LAUNCH", raising=False)
+    monkeypatch.setenv("TOKENPLAN_DESKTOP_OWNER", "93:8123456789")
+    services = Mock()
+    services.lock_factory.side_effect = [HudMutexBusyError("previous"), nullcontext()]
+    alive = True
+    def matches(pid, stamp):
+        assert (pid, stamp) == (93, 8123456789)
+        return alive
+    def wait(delay):
+        nonlocal alive
+        if exited:
+            alive = False
+        return False
+    def present(pid, stamp, shutdown, session):
+        nonlocal alive
+        assert matches(pid, stamp)
+        alive = False
+    monkeypatch.setattr(panel, "_same_process", matches)
+    monkeypatch.setattr(panel.tokenplan_auth, "start_release_check", Mock())
+    show = Mock(side_effect=present)
+    monkeypatch.setattr(panel, "_present", show)
+    args = build_parser().parse_args(["--daemon", "--native-panel"])
+    with patch.object(daemon_runtime, "ShutdownCoordinator") as ctor:
+        ctor.return_value.wait.side_effect = wait
+        ctor.return_value.is_requested.return_value = False
         assert daemon_runtime.run_daemon(args, services=services) == 0
-        assert watch.call_args.kwargs["installer"] == ticket
-        if ticket:
-            assert pending.with_suffix(".claimed").exists()
-        services.lock_factory.side_effect = HudMutexBusyError("occupied")
-        assert daemon_runtime.run_daemon(args, services=services) == 0
-        assert watch.call_count == 1
-        services.launch.assert_not_called()
+    assert show.call_count == int(not exited)
+    assert services.lock_factory.call_count == (1 if exited else 2)
+    services.launch.assert_not_called()
+    services.manager_factory.return_value.snapshot.assert_not_called()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows process creation time")
+def test_live_process_creation_time(tmp_path):
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    stamp = int(subprocess.check_output([str(powershell), "-NoProfile", "-NonInteractive",
+        "-Command", f"(Get-Process -Id {os.getpid()}).StartTime.ToFileTimeUtc()"], timeout=10))
+    assert panel._same_process(os.getpid(), stamp)
+    assert not panel._same_process(os.getpid(), stamp+1)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows desktop control")
@@ -148,4 +176,4 @@ class Check {
     from build_exe import build_composer_panel
     build_composer_panel(helper)
     for pid in (os.getpid(), 2147483647):
-        subprocess.run([str(helper), str(pid)], check=True, timeout=10)
+        subprocess.run([str(helper), str(pid), "1"], check=True, timeout=10)

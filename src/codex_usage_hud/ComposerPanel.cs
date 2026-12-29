@@ -344,14 +344,17 @@ internal sealed class ComposerPanel : Form
     [STAThread]
     static int Main(string[] args) {
         int pid;
-        if (args.Length != 1 || !int.TryParse(args[0], out pid) || pid <= 0) return 2;
+        long stamp;
+        if (args.Length != 2 || !int.TryParse(args[0], out pid) || pid <= 0 ||
+            !long.TryParse(args[1], out stamp) || stamp <= 0) return 2;
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         Application.EnableVisualStyles();
         try {
             using (var process = Process.GetProcessById(pid)) {
                 var family = new StringBuilder(256);
                 uint size = (uint)family.Capacity;
-                if (process.HasExited || GetPackageFamilyName(process.Handle, ref size, family) != 0 ||
+                if (process.HasExited || process.StartTime.ToFileTimeUtc() != stamp ||
+                    GetPackageFamilyName(process.Handle, ref size, family) != 0 ||
                     family.ToString() != "OpenAI.Codex_2p2nqsd0c76g0") return 0;
                 Run(process);
             }
