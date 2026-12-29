@@ -11,9 +11,22 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
 from codex_usage_hud.cli_app import build_parser
-from codex_usage_hud import daemon_runtime
+from codex_usage_hud import daemon_runtime, loading_feedback
 from codex_usage_hud.renderer_runtime import production_runtime_services
 from codex_usage_hud.runtime_commands import handle_general_command
+
+
+@pytest.mark.parametrize("argv", [[], ["--daemon"], ["--no-startup-prompt"]])
+def test_tokenplan_windows_never_opens_a_loading_or_restart_window(monkeypatch, argv):
+    monkeypatch.setattr(sys, "platform", "win32")
+    args = build_parser().parse_args(argv)
+    assert args.no_startup_prompt
+    spawn = Mock()
+    monkeypatch.setattr(loading_feedback.subprocess, "Popen", spawn)
+    card = loading_feedback._create_loading_feedback(args, title="Codex", message="Waiting")
+    card.start()
+    assert not card.offer_codex_restart(title="Codex", message="Restart")
+    spawn.assert_not_called()
 
 
 @pytest.mark.parametrize('flag', ['--update', '--check-update'])

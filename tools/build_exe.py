@@ -55,6 +55,8 @@ DEFAULT_EXCLUDED_MODULES = (
     "PyQt5",
     "PyQt6",
     "PySide2",
+    "tkinter",
+    "_tkinter",
     # --collect-submodules would ship the upstream installer even without imports.
     "codex_usage_hud.updater",
     "codex_usage_hud.platforms.linux",
@@ -320,11 +322,14 @@ def verify_tokenplan_archive(output_exe: Path) -> None:
         raise RuntimeError("Incomplete Tokenplan runtime in PyInstaller archive")
     if "codex_usage_hud.updater" in archive.toc:
         raise RuntimeError("Standalone HUD updater found in Tokenplan package")
+    if "tkinter" in archive.toc:
+        raise RuntimeError("Standalone Tk windows found in Tokenplan package")
     source = PROJECT_ROOT / 'src' / 'codex_usage_hud'
     renderer = source / 'assets' / 'renderer.bundle.js'
     if package.extract(str(Path('codex_usage_hud') / 'assets' / renderer.name)) != renderer.read_bytes():
         raise RuntimeError('Packaged renderer differs from the checked-out bundle')
     for name in ('cli_app', 'codex_app_runtime', 'daemon_runtime', 'provider_gateway', 'renderer_catalog', 'instance_lock', 'tokenplan_usage', 'runtime_commands', 'renderer_runtime',
+                 'renderer_client', 'loading_feedback',
                  'renderer_runtime_assembly', 'renderer_event_loop', 'renderer_wait', 'runtime_orchestration'):
         code = archive.extract('codex_usage_hud.' + name)
         expected = compile((source / (name + '.py')).read_bytes(), code.co_filename, 'exec', dont_inherit=True)

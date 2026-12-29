@@ -6442,9 +6442,9 @@ with tempfile.TemporaryDirectory() as temp_dir:
 
             self.assertTrue(state_path.exists())
 
-    def test_no_startup_prompt_flag_does_not_hide_restart_card(self) -> None:
+    def test_no_startup_prompt_flag_disables_the_restart_card(self) -> None:
         with patch.object(sys, "platform", "win32"):
-            self.assertTrue(
+            self.assertFalse(
                 loading_feedback._loading_feedback_enabled(
                     SimpleNamespace(no_startup_prompt=True)
                 )
@@ -16440,10 +16440,7 @@ class DaemonLifecycleTests(unittest.TestCase):
 
         self.assertEqual(exit_code, RENDERER_HUD_UNAVAILABLE)
         create_loading.assert_not_called()
-        prepare_window.assert_called_once_with(
-            timeout_seconds=runtime_orchestration.RENDERER_WINDOW_PREPARE_TIMEOUT_SECONDS,
-            launch_if_missing=False,
-        )
+        prepare_window.assert_not_called()
         fake_client.close.assert_called_once()
         fake_bridge.close.assert_called_once()
         fake_overlay.close.assert_called_once()
