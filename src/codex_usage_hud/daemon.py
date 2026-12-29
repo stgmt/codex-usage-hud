@@ -384,18 +384,32 @@ class WindowsProcessListener:
             from .codex_app_runtime import (
                 CodexDesktopProcess,
                 audited_running_codex_desktop_processes,
+                is_codex_client_process as is_desktop_image,
                 is_codex_desktop_main_process,
             )
 
             for pid, name in zip(pids, names):
                 if pid not in unknown:
                     continue
+                image = self._process_image_path(pid)
+                if not image:
+                    continue
+                # Both Store apps use ChatGPT.exe. Exclude a foreign package
+                # before reading its command line or trying a CIM audit.
+                path = _normalized_windows_path(image)
+                if not path.endswith("\\" + name.casefold()) or not is_desktop_image(name, image):
+                    self._main_process_cache[pid] = False
+                    continue
                 command = self._root_command_line(pid)
+                current = self._process_image_path(pid)
+                if not current:
+                    continue
+                if _normalized_windows_path(current) != path:
+                    self._main_process_cache[pid] = False
+                    continue
                 if command:
-                    image = self._process_image_path(pid)
-                    if Path(image).name.casefold() == name.casefold() and is_codex_client_process(name, image):
-                        process = CodexDesktopProcess(pid, name, image, command)
-                        self._main_process_cache[pid] = is_codex_desktop_main_process(process)
+                    process = CodexDesktopProcess(pid, name, image, command)
+                    self._main_process_cache[pid] = is_codex_desktop_main_process(process)
             # If Windows cannot provide a command line, retain the previous
             # audit. A process name or parent PID alone is never sufficient.
             unknown.difference_update(self._main_process_cache)
@@ -405,9 +419,10 @@ class WindowsProcessListener:
                 except RuntimeError as exc:
                     raise ProcessListenerError(str(exc)) from exc
                 for process in audited:
-                    if process.pid in unknown and process.command_line:
+                    if process.pid in unknown and process.command_line and process.executable_path:
                         self._main_process_cache[process.pid] = (
-                            is_codex_desktop_main_process(process)
+                            is_desktop_image(process.name, process.executable_path)
+                            and is_codex_desktop_main_process(process)
                         )
         main_rows = [
             (pid, name) for pid, name in zip(pids, names)
