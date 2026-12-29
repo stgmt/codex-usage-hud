@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import threading
 from typing import Protocol
 
-from . import runtime_policies
+from . import runtime_policies, tokenplan_auth
 
 
 BINDING_ORDER = (
@@ -376,7 +376,26 @@ class RendererBridgeCallbacks:
             active_session=True,
         )
 
+    def _refresh_auth(self) -> None:
+        if not callable(self.publish_event):
+            self.request_active_session_refresh()
+            return
+        self.signals.publish_or_wake(
+            self.publish_event, "tokenplan_auth_changed", source="tokenplan", context={},
+        )
+
+    def _binding_command(self, command: dict[str, object]) -> None:
+        action = command.get("action")
+        if isinstance(action, str) and action in tokenplan_auth.COMMANDS:
+            tokenplan_auth.session.submit(command, self._refresh_auth)
+            return
+        self.enqueue_command(command)
+
     def enqueue_command(self, command: dict[str, object]) -> None:
+        # HTTP and overlay commands must never trigger the local login helper.
+        action = command.get("action")
+        if isinstance(action, str) and action in tokenplan_auth.COMMANDS:
+            return
         normalized = dict(command)
         self.signals.enqueue_command(normalized)
         self.signals.publish_or_wake(
@@ -599,7 +618,7 @@ class RendererBridgeCallbacks:
             client,
             {
                 "set_active_session_callback": self.observe_active_session,
-                "set_settings_command_callback": self.enqueue_command,
+                "set_settings_command_callback": self._binding_command,
                 "set_attachments_callback": self.observe_attachments,
                 "set_layout_callback": self.observe_layout,
                 "set_theme_callback": self.observe_theme,

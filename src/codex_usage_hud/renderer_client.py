@@ -39,6 +39,7 @@ from .renderer_payload_builder import (
 from .renderer_payload_delta import RendererPayloadDeltaCache
 from .renderer_metrics import RendererMetricsWindow
 from .support_assets import support_qr_payload
+from .tokenplan_auth import COMMANDS as TOKENPLAN_COMMANDS
 
 
 def __getattr__(name: str):
@@ -555,6 +556,7 @@ class RendererHudClient:
             # for same-target recovery; otherwise the page still exposes the
             # old binding function while commands disappear silently.
             self._settings_command_binding.retry_same_target = True
+            self._settings_command_binding.guarded_actions = frozenset(TOKENPLAN_COMMANDS)
 
     def set_attachments_callback(self, callback: Any) -> None:
         """Receive renderer composer-attachment events over CDP instead of HTTP fetch.

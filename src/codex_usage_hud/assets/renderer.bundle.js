@@ -4734,7 +4734,9 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     if (!line) return;
     const panel = line.closest('[data-panel="request"]');
     const usage = payload?.tokenplan;
-    const inactive = usage?.error === "Нет подписки";
+    const disconnected = usage?.authState && !usage.canLogout && usage.authState !== "signedIn";
+    const inactive = !disconnected && usage?.error === "Нет подписки";
+    renderTokenplanMenu(panel, line, usage);
     const remaining = (window, limit = window?.limitPercent) => {
       const used = window?.usedPercent;
       if (!usage?.available || !Number.isFinite(used) || used < 0 ||
@@ -4744,10 +4746,27 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     };
     const week = remaining(usage?.weekly);
     const month = remaining(usage?.monthly, 100);
-    const label = inactive ? "Активировать Токенплан"
+    const label = disconnected && !usage.sessionKey ? "Обновление…" : disconnected ? (usage.authState === "busy" ? "Подождите…" : "Войти") : inactive ? "Активировать Токенплан"
       : "Осталось на неделю " + week + ", на месяц " + month;
     if (panel.getAttribute("aria-label") === label && line.firstChild) return;
     panel.setAttribute("aria-label", label);
+    if (disconnected && !usage.sessionKey) {
+      line.textContent = "Обновление…";
+      return;
+    }
+    if (disconnected) {
+      const login = document.createElement("button");
+      login.type = "button";
+      login.className = "tokenplan-buy";
+      login.textContent = label;
+      login.disabled = usage.authState === "busy";
+      login.onclick = e => {
+        e.stopPropagation();
+        if (e.isTrusted) panel.querySelector(".tokenplan-gear")?.click();
+      };
+      line.replaceChildren(login);
+      return;
+    }
     if (inactive) {
       const link = document.createElement("a");
       link.className = "tokenplan-buy";
@@ -4772,6 +4791,93 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     divider.textContent = " · ";
     line.replaceChildren(metric("week", week), divider, metric("mo", month));
   }
+  function renderTokenplanMenu(panel, line, usage) {
+    let gear = panel.querySelector(".tokenplan-gear");
+    let menu = panel.querySelector(".tokenplan-menu");
+    if (!usage?.sessionKey || !usage.authState) {
+      gear?.remove();
+      menu?.remove();
+      return;
+    }
+    if (!gear) {
+      gear = document.createElement("button");
+      gear.type = "button";
+      gear.className = "tokenplan-gear";
+      gear.title = "Настройки Токенплана";
+      gear.setAttribute("aria-label", gear.title);
+      gear.setAttribute("aria-haspopup", "menu");
+      gear.setAttribute("aria-expanded", "false");
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("d", "M10 2h4l.7 2.6 2 .9 2.5-1.1 2.1 3.5-2 2.1v4l2 2.1-2.1 3.5-2.5-1.1-2 .9L14 22h-4l-.7-2.6-2-.9-2.5 1.1-2.1-3.5 2-2.1v-4l-2-2.1 2.1-3.5 2.5 1.1 2-.9Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0");
+      svg.append(path);
+      gear.append(svg);
+      line.after(gear);
+      menu = document.createElement("div");
+      menu.className = "tokenplan-menu";
+      menu.popover = "auto";
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", "Токенплан");
+      const title = document.createElement("div");
+      title.textContent = "Токенплан";
+      const item = document.createElement("button");
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      menu.append(title, item);
+      panel.append(menu);
+      menu.ontoggle = () => gear.setAttribute("aria-expanded", String(menu.matches(":popover-open")));
+      for (const control of [gear, menu]) {
+        control.onpointerdown = e => e.stopPropagation();
+        control.onmousedown = e => e.stopPropagation();
+      }
+      gear.popoverTargetElement = menu;
+      gear.onclick = e => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (menu.matches(":popover-open")) {
+          menu.hidePopover();
+          return;
+        }
+        const rect = gear.getBoundingClientRect();
+        menu.showPopover({source: gear});
+        menu.style.left = Math.max(6, Math.min(innerWidth - menu.offsetWidth - 6, rect.right - menu.offsetWidth)) + "px";
+        menu.style.top = (rect.top >= menu.offsetHeight + 8 ? rect.top - menu.offsetHeight - 6 : rect.bottom + 6) + "px";
+        if (!item.disabled) item.focus({preventScroll: true});
+      };
+      menu.onkeydown = e => {
+        e.stopPropagation();
+        if (e.key === "Escape" || e.key === "Tab") {
+          menu.hidePopover();
+          gear.focus({preventScroll: true});
+        }
+      };
+      item.onclick = e => {
+        e.stopPropagation();
+        if (!e.isTrusted || item.disabled) return;
+        item.disabled = true;
+        const now = Date.now();
+        const sent = ctx.bindings.send(settingsCommandBindingName, {
+          id: "tp-" + now + "-" + Math.random().toString(36).slice(2),
+          createdAt: now, sessionKey: gear.tpSession,
+          action: gear.tpLogout ? "tokenplanLogout" : "tokenplanLogin",
+        });
+        if (sent) menu.hidePopover();
+        else title.textContent = "Перезапустите Codex";
+      };
+    }
+    const logout = Boolean(usage.canLogout);
+    if (usage.authState === "busy" || gear.tpSession !== usage.sessionKey || gear.tpLogout !== logout) menu.hidePopover();
+    gear.tpSession = usage.sessionKey;
+    gear.tpLogout = logout;
+    const available = ctx.bindings.available(settingsCommandBindingName);
+    menu.firstChild.textContent = available ? usage.authMessage || "Токенплан" : "Перезапустите Codex";
+    const item = menu.lastChild;
+    item.disabled = !available || usage.authState === "busy";
+    item.textContent = logout ? "Выйти из Токенплана" : "Войти в Токенплан";
+  }
+
   function applyCurrentSessionPayload(root, payload) {
     setText(root, "topLine", "Tokenplan");
     renderOutputSpeed(root, payload || {});
@@ -20744,12 +20850,48 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             pointer-events: auto;
             cursor: pointer;
             text-decoration: none;
+            border: none; background: transparent; padding: 0;
             white-space: inherit;
           }
           #${rootId} .tokenplan-buy:hover, #${rootId} .tokenplan-buy:focus-visible { text-decoration: underline; }
           @container tokenplan-slot (width < 186px) {
             #${rootId} [data-panel="request"] .codex-usage-hud-line:has(.tokenplan-buy) { line-height: 15px; }
             #${rootId} .tokenplan-buy { white-space: normal; font-size: min(12px, 11cqi); }
+          }
+          #${rootId} .tokenplan-gear, #${rootId} .tokenplan-menu button {
+            pointer-events: auto; cursor: pointer; background: transparent;
+            color: inherit; border: 0; border-radius: 5px; font: inherit;
+          }
+          #${rootId} .tokenplan-gear {
+            flex: none; display: grid; place-items: center; padding: 0;
+            width: 23px; height: 23px; margin-inline: 5px -3px; opacity: .8;
+          }
+          #${rootId} .tokenplan-gear svg {
+            width: 15px; height: 15px; fill: none; stroke: currentColor;
+            stroke-width: 1.8; stroke-linejoin: round;
+          }
+          #${rootId} .tokenplan-menu {
+            position: fixed; inset: auto; margin: 0; padding: 5px; pointer-events: auto;
+            width: min(212px, 95vw); height: auto; background: #28282b; color: #eee;
+            border: 1px solid #ffffff1a; border-radius: 11px;
+            box-shadow: 0 5px 22px #0003; font: 400 13px/1.35 var(--tp-family, system-ui);
+            text-align: left; white-space: normal;
+          }
+          #${rootId}[data-theme-variant="light"] .tokenplan-menu {
+            background: white; color: #242424; border-color: #0002;
+          }
+          #${rootId} .tokenplan-menu > div { opacity: .7; padding: 5px 9px; font-size: 12px; }
+          #${rootId} .tokenplan-menu button { text-align: left; width: 100%; padding: 8px 9px; }
+          #${rootId} .tokenplan-menu button:disabled { opacity: .5; cursor: default; }
+          #${rootId} .tokenplan-gear:is(:hover,[aria-expanded="true"]), #${rootId} .tokenplan-menu button:is(:hover,:focus-visible) {
+            opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent);
+          }
+          @container tokenplan-slot (width < 230px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-main:has(.tokenplan-gear) {
+              padding: 0 4px; font-size: min(var(--tp-size, 13px), calc(7.7cqi - 2.7px));
+            }
+            #${rootId} .tokenplan-gear { margin-inline: 1px -2px; }
+            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-buy { white-space: normal; font-size: min(12px, calc(11cqi - 4px)); }
           }
           #${rootId} .tokenplan-divider { margin-inline: .22em; }
           #${rootId} .tokenplan-metric > span { font-variant-numeric: tabular-nums; }

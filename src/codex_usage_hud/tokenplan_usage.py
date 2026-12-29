@@ -103,6 +103,12 @@ def _key_rejected(response: urllib.error.HTTPError) -> bool:
             and isinstance(error.get("message"), str) and bool(error["message"].strip()))
 
 
+def invalidate_usage() -> None:
+    """Cancel any in-flight result as well as the cached values and deadline."""
+    with _cache_lock:
+        _cache.clear()
+
+
 def tokenplan_refresh_at() -> float | None:
     """Monotonic expiry for the last connected profile, without file or network I/O."""
     with _cache_lock:
@@ -154,6 +160,8 @@ def tokenplan_snapshot() -> dict[str, Any]:
             value = _error("Tokenplan: не удалось подтвердить вход")
         else:
             value = _error(f"Tokenplan: шлюз ответил {error.code}")
+        if denied:
+            value["requiresLogin"] = True
     except (urllib.error.URLError, TimeoutError, OSError):
         value = _error("Tokenplan: шлюз недоступен")
     except (ValueError, json.JSONDecodeError):

@@ -16,6 +16,7 @@ RUNTIME_REFRESH_EVENTS = frozenset(
         "overlay_command_received",
         "session_file_changed",
         "settings_command_received",
+        "tokenplan_auth_changed",
         "settings_changed",
         "budget_window_changed",
         "renderer_layout_changed",
