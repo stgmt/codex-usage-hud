@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import threading
 import time
 
@@ -66,7 +67,7 @@ def _confirm_logout() -> bool:
     ) == 6
 
 
-def _run_cli(action: str, identity: _Identity) -> int:
+def _installed_cli(home: Path) -> tuple[Path, Path, Path, dict[str, str]]:
     local = Path(os.environ.get("LOCALAPPDATA", ""))
     if os.name != "nt" or not local.is_absolute() or local.drive.startswith("\\\\"):
         raise OSError("Windows installation required")
@@ -84,9 +85,40 @@ def _run_cli(action: str, identity: _Identity) -> int:
     system32 = Path(os.environ["SystemRoot"]) / "System32"
     env.update({
         "PATH": os.pathsep.join(map(str, (system32, system32 / "WindowsPowerShell" / "v1.0"))),
-        "CODEX_HOME": str(identity.home),
-        "TOKENPLAN_EXPECT_CREDENTIAL_SHA256": identity.digest,
+        "CODEX_HOME": str(home),
     })
+    return root, node, cli, env
+
+
+def _check_release() -> None:
+    try:
+        home = tokenplan_usage._credential_path().absolute().parent.parent
+        if not Path(sys.executable).samefile(home / "tokenplan" / "hud" / "codex-hud.exe"):
+            return
+        root, node, cli, env = _installed_cli(home)
+        subprocess.run(
+            [str(node), str(cli), "auto-update"],
+            cwd=root, env=env, shell=False, stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+        # Offline, incomplete or removed installations must not block chat.
+        return
+
+
+def start_release_check() -> None:
+    if os.name != "nt" or not getattr(sys, "frozen", False) or os.environ.get("TOKENPLAN_NO_UPDATE_CHECK") == "1":
+        return
+    try:
+        threading.Thread(target=_check_release, name="tokenplan-release", daemon=True).start()
+    except RuntimeError:
+        return
+
+
+def _run_cli(action: str, identity: _Identity) -> int:
+    root, node, cli, env = _installed_cli(identity.home)
+    env["TOKENPLAN_EXPECT_CREDENTIAL_SHA256"] = identity.digest
     result = subprocess.run(
         [str(node), str(cli), COMMANDS[action], "--codex-home", str(identity.home)],
         cwd=root, env=env, shell=False, stdin=subprocess.DEVNULL,

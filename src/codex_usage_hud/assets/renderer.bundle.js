@@ -4751,27 +4751,39 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       : "Осталось на неделю " + week + ", на месяц " + month;
     renderTokenplanMenu(panel, line, usage, label, activation, disconnected);
     // The label stays the same when a login button becomes a plan link.
-    if (line.dataset.activation === activation && panel.getAttribute("aria-label") === label && line.firstChild) return;
+    if (line.dataset.activation === activation && panel.getAttribute("aria-label") === label && line.firstChild) {
+      fitTokenplanInline(panel);
+      return;
+    }
     line.dataset.activation = activation;
     panel.setAttribute("aria-label", label);
+    const updateLine = (...nodes) => {
+      line.replaceChildren(...nodes);
+      fitTokenplanInline(panel);
+    };
     if (disconnected && !activation) {
-      line.textContent = label;
+      updateLine(label);
       return;
     }
-    if (activation === "login") {
-      const login = document.createElement("button");
-      login.type = "button";
-      login.className = "tokenplan-buy";
-      login.textContent = label;
-      login.title = "Войти в Токенплан";
-      login.onclick = e => submitTokenplanSession(panel, e, "tokenplanLogin");
-      line.replaceChildren(login);
-      return;
-    }
-    if (inactive) {
-      const link = tokenplanActivationLink(label);
-      link.className = "tokenplan-buy";
-      line.replaceChildren(link);
+    const caption = (full, short) => {
+      const text = document.createElement("span");
+      const tail = document.createElement("span");
+      tail.className = "tokenplan-tail";
+      tail.textContent = full.slice(short.length);
+      text.append(short, tail);
+      return text;
+    };
+    if (activation) {
+      const control = inactive ? tokenplanActivationLink(label) : document.createElement("button");
+      control.className = "tokenplan-buy";
+      control.title = label;
+      control.setAttribute("aria-label", label);
+      control.replaceChildren(caption(label, "Активировать"));
+      if (!inactive) {
+        control.type = "button";
+        control.onclick = e => submitTokenplanSession(panel, e, "tokenplanLogin");
+      }
+      updateLine(control);
       return;
     }
     const metric = (name, value) => {
@@ -4780,13 +4792,46 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       const amount = document.createElement("span");
       amount.textContent = value;
       if (value === "0%") item.dataset.exhausted = "true";
-      item.append(name + " ", amount);
+      item.append(caption(name, name[0]), " ", amount);
       return item;
     };
     const divider = document.createElement("span");
     divider.className = "tokenplan-divider";
     divider.textContent = " · ";
-    line.replaceChildren(metric("week", week), divider, metric("mo", month));
+    updateLine(metric("week", week), divider, metric("mo", month));
+  }
+
+  // Keep the host's type size. A change of model, zoom, side panel or
+  // account can change how much the actual label occupies in the footer.
+  function fitTokenplanInline(panel) {
+    const line = panel.querySelector('[data-field="requestLine"]');
+    if (!line?.firstChild || !panel.clientWidth) return;
+    const main = line.parentElement;
+    const gear = main.querySelector(".tokenplan-gear");
+    const style = getComputedStyle(main);
+    const signature = JSON.stringify([panel.clientWidth, line.textContent, line.dataset.activation,
+      Boolean(gear), style.font, style.letterSpacing]);
+    if (panel.tpFitSignature === signature) return;
+    panel.tpFitSignature = signature;
+    const crowded = () => line.scrollWidth > line.clientWidth || main.scrollWidth > main.clientWidth;
+    panel.dataset.tpFit = "full";
+    if (crowded()) {
+      panel.dataset.tpFit = "short";
+      if (gear && crowded()) {
+        if (line.contains(document.activeElement)) gear.focus({preventScroll: true});
+        panel.dataset.tpFit = "menu";
+      }
+    }
+    if (panel.dataset.tpFit === "short") line.title = panel.getAttribute("aria-label");
+    else line.removeAttribute("title");
+    const menu = panel.querySelector(".tokenplan-menu");
+    if (gear && menu?.matches(":popover-open")) positionTokenplanMenu(gear, menu);
+  }
+
+  function positionTokenplanMenu(gear, menu) {
+    const rect = gear.getBoundingClientRect();
+    menu.style.left = Math.max(6, Math.min(innerWidth - menu.offsetWidth - 6, rect.right - menu.offsetWidth)) + "px";
+    menu.style.top = (rect.top >= menu.offsetHeight + 8 ? rect.top - menu.offsetHeight - 6 : rect.bottom + 6) + "px";
   }
   function tokenplanActivationLink(label) {
     const link = document.createElement("a");
@@ -4891,10 +4936,8 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           menu.hidePopover();
           return;
         }
-        const rect = gear.getBoundingClientRect();
         menu.showPopover({source: gear});
-        menu.style.left = Math.max(6, Math.min(innerWidth - menu.offsetWidth - 6, rect.right - menu.offsetWidth)) + "px";
-        menu.style.top = (rect.top >= menu.offsetHeight + 8 ? rect.top - menu.offsetHeight - 6 : rect.bottom + 6) + "px";
+        positionTokenplanMenu(gear, menu);
         if (!item.disabled) item.focus({preventScroll: true});
       };
       menu.onkeydown = e => {
@@ -5714,6 +5757,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       install,
       apply,
       dispose,
+      fitTokenplanInline,
       cancelNumericAnimation,
       configureCopy,
       copyHudText,
@@ -20889,60 +20933,89 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-main {
             box-sizing: border-box;
-            background: rgb(0 0 0 / 18%);
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            width: max-content;
+            max-width: 100%;
+            min-width: 0;
+            height: 100%;
+            padding: 0;
+            border: 0;
+            background: transparent;
             color: var(--tp-ink, var(--codex-usage-hud-text, inherit));
             font-family: var(--tp-family, system-ui);
             font-size: var(--tp-size, 13px);
             font-weight: var(--tp-weight, 400);
             line-height: var(--tp-height, 1.3);
             letter-spacing: var(--tp-spacing, normal);
-            display: inline-flex;
-            justify-content: center;
-            align-items: center;
-            height: 100%;
-            min-width: 0;
-            max-width: 100%;
-            padding: 0 11px;
-            border: 1px solid color-mix(in srgb, currentColor 8%, transparent);
-            border-radius: 7px;
+            white-space: nowrap;
             cursor: default;
-          }
-          #${rootId}[data-theme-variant="light"] [data-panel="request"] .codex-usage-hud-main {
-            background: rgb(0 0 0 / 4%);
           }
           #${rootId} [data-panel="request"] .codex-usage-hud-line {
             color: inherit;
             font: inherit;
             letter-spacing: inherit;
-            text-align: center;
             white-space: nowrap;
             min-width: 0;
+            text-overflow: ellipsis;
+            overflow: hidden;
           }
-          #${rootId} .tokenplan-buy {
-            font: inherit;
+          #${rootId} [data-panel="request"] :is(.tokenplan-buy, .tokenplan-gear, .tokenplan-menu button, .tokenplan-compact a) {
+            box-sizing: border-box;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: none;
+            width: max-content;
+            padding: 0 7px;
+            margin: 0;
+            height: 28px;
+            background: transparent;
             color: inherit;
-            pointer-events: auto;
-            cursor: pointer;
+            font: inherit;
+            letter-spacing: inherit;
             text-decoration: none;
-            border: none; background: transparent; padding: 0;
-            white-space: inherit;
+            white-space: nowrap;
+            border: 0;
+            border-radius: 6px;
+            cursor: pointer;
+            pointer-events: auto;
+            transition: background-color 120ms ease, opacity 120ms ease;
           }
-          #${rootId} .tokenplan-buy:hover, #${rootId} .tokenplan-buy:focus-visible { text-decoration: underline; }
-          @container tokenplan-slot (width < 186px) {
-            #${rootId} [data-panel="request"] .codex-usage-hud-line:has(.tokenplan-buy) { line-height: 15px; }
-            #${rootId} .tokenplan-buy { white-space: normal; font-size: min(12px, 11cqi); }
+          #${rootId} [data-panel="request"] .codex-usage-hud-line:has(.tokenplan-buy) {
+            display: flex;
+            align-items: center;
           }
-          #${rootId} .tokenplan-gear, #${rootId} .tokenplan-menu button {
-            pointer-events: auto; cursor: pointer; background: transparent;
-            color: inherit; border: 0; border-radius: 5px; font: inherit;
-          }
-          #${rootId} .tokenplan-gear {
-            flex: none; display: grid; place-items: center; padding: 0;
-            width: 23px; height: 23px; margin-inline: 5px -3px; opacity: .8;
+          #${rootId} [data-panel="request"] button.tokenplan-gear {
+            width: 28px;
+            max-width: 100%;
+            padding: 0;
+            opacity: .85;
           }
           #${rootId} .tokenplan-gear svg {
-            width: 15px; height: 15px; fill: none; stroke: currentColor;
-            stroke-width: 1.8; stroke-linejoin: round;
+            display: block;
+            flex: none;
+            width: 16px; height: 16px; fill: none; stroke: currentColor;
+            stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round;
+          }
+          #${rootId} [data-panel="request"] :is(.tokenplan-buy, .tokenplan-gear, .tokenplan-menu button, .tokenplan-compact a):is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled) {
+            opacity: 1;
+            background: color-mix(in srgb, currentColor 9%, transparent);
+            text-decoration: none;
+          }
+          #${rootId} [data-panel="request"] :is(.tokenplan-buy, .tokenplan-gear, .tokenplan-menu button, .tokenplan-compact a):focus-visible {
+            outline: 2px solid currentColor;
+            outline-offset: -2px;
+          }
+          #${rootId} [data-panel="request"] :is(.tokenplan-buy, .tokenplan-menu button):disabled {
+            opacity: .55;
+            cursor: default;
+          }
+          @media (prefers-reduced-motion: reduce) {
+            #${rootId} [data-panel="request"] :is(.tokenplan-buy, .tokenplan-gear, .tokenplan-menu button, .tokenplan-compact a) {
+              transition: none;
+            }
           }
           #${rootId} .tokenplan-menu {
             position: fixed; inset: auto; margin: 0; padding: 5px; pointer-events: auto;
@@ -20955,19 +21028,14 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             background: white; color: #242424; border-color: #0002;
           }
           #${rootId} .tokenplan-menu > div { opacity: .7; padding: 5px 9px; font-size: 12px; }
-          #${rootId} .tokenplan-menu button { text-align: left; width: 100%; padding: 8px 9px; }
-          #${rootId} .tokenplan-menu button:disabled { opacity: .5; cursor: default; }
-          #${rootId} .tokenplan-gear:is(:hover,[aria-expanded="true"]), #${rootId} .tokenplan-menu button:is(:hover,:focus-visible) {
-            opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent);
+          #${rootId} [data-panel="request"] .tokenplan-menu :is(button, .tokenplan-compact a) {
+            justify-content: flex-start;
+            width: 100%;
+            height: auto;
+            padding: 8px 9px;
+            white-space: normal;
           }
-          @container tokenplan-slot (width < 230px) {
-            #${rootId} [data-panel="request"] .codex-usage-hud-main:has(.tokenplan-gear) {
-              padding: 0 4px; font-size: min(var(--tp-size, 13px), calc(7.7cqi - 2.7px));
-            }
-            #${rootId} .tokenplan-gear { margin-inline: 1px -2px; }
-            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-buy { white-space: normal; font-size: min(12px, calc(11cqi - 4px)); }
-          }
-          #${rootId} .tokenplan-divider { margin-inline: .22em; }
+          #${rootId} .tokenplan-divider { margin-inline: .18em; }
           #${rootId} .tokenplan-metric > span { font-variant-numeric: tabular-nums; }
           #${rootId} .tokenplan-metric[data-exhausted] { color: #ff6868; }
           #${rootId}[data-theme-variant="light"] .tokenplan-metric[data-exhausted] { color: #b3202b; }
@@ -20975,37 +21043,17 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           #${rootId} [data-panel="request"] [data-field="outputSpeed"] {
             display: none !important;
           }
-          @container tokenplan-slot (width < 198px) {
-            #${rootId} [data-panel="request"] .codex-usage-hud-main {
-              padding: 0 4px;
-              font-size: min(var(--tp-size, 13px), 8cqi);
-            }
-            #${rootId} .tokenplan-divider { margin-inline: 0; }
+          #${rootId} .tokenplan-compact,
+          #${rootId} [data-tp-fit="short"] .tokenplan-tail,
+          #${rootId} [data-panel="request"][data-tp-fit="menu"] .codex-usage-hud-line {
+            display: none;
           }
-          @container tokenplan-slot (width < 130px) {
-            #${rootId} [data-panel="request"] .codex-usage-hud-main {
-              padding: 0 2px;
-              font-size: min(var(--tp-size, 13px), 12px, 16cqi);
-              line-height: 15px;
-            }
-            #${rootId} [data-panel="request"] .codex-usage-hud-line { white-space: normal; }
-            #${rootId} .tokenplan-metric { display: block; white-space: nowrap; }
-            #${rootId} .tokenplan-divider { display: none; }
+          #${rootId} [data-tp-fit="menu"] .tokenplan-compact:not(:empty) {
+            display: block;
+            white-space: normal;
           }
-          #${rootId} .tokenplan-compact { display: none; }
-          #${rootId} .tokenplan-compact a { color: inherit; text-decoration: underline; }
-          @container tokenplan-slot (width < 172px) {
-            #${rootId} [data-panel="request"] .codex-usage-hud-main:has(.tokenplan-gear) {
-              font-size: 11px; line-height: 14px;
-            }
-            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-metric { display: block; white-space: nowrap; }
-            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-divider { display: none; }
-            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-buy { font-size: 11px; }
-          }
-          @container tokenplan-slot (width < 114px) {
-            #${rootId} [data-panel="request"] .codex-usage-hud-line:has(+ .tokenplan-gear) { display: none; }
-            #${rootId} .tokenplan-gear { margin: 0; width: min(23px, 100%); }
-            #${rootId} .tokenplan-compact:not(:empty) { display: block; padding: 6px 9px; white-space: normal; font-size: 13px; }
+          #${rootId} [data-tp-fit="menu"] .tokenplan-compact:not(:has(a)) {
+            padding: 6px 9px;
           }
           #${rootId} .codex-usage-hud-budget-rails {
             display: grid;
@@ -28585,7 +28633,9 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           // hitbox while keeping the left permission/mode gap compact.
           const protectedControl = rect.protectedFooterControl === true;
           // Legacy contract marker: rect.protectedFooterControl === true
-          const safetyPadding = composer.width < 540 ? 5 : 16;
+          // Gradually spend the margin on narrow rows. A hard breakpoint
+          // moved the model-side edge by 11px on a one-pixel resize.
+          const safetyPadding = clamp((composer.width - 480) / 4, 5, 16);
           // Legacy contract marker: const safetyPadding = protectedControl ? 14 : padding;
           const left = clamp(rect.left - safetyPadding, start, end);
           const right = clamp(rect.right + safetyPadding, start, end);
@@ -28702,7 +28752,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           : Math.max(1, rowBottom - rowTop);
         const top = height > PANEL.request.collapsedHeight
           ? clamp(rowBottom - height, 8, Math.max(8, innerHeight - height - 8))
-          : clamp(rowTop + ((rowHeight - height) / 2) + 1, 8, Math.max(8, innerHeight - height - 8));
+          : clamp(rowTop + ((rowHeight - height) / 2), 8, Math.max(8, innerHeight - height - 8));
         return {
           left,
           top,
@@ -28750,6 +28800,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
 
       // The HUD is mounted under body, outside the native composer's font cascade.
       function syncComposerType(panel, anchor) {
+        if (!panel.querySelector('[data-field="requestLine"]')) return;
         const composer = composerElement();
         if (!composer) return;
         const trigger = modelPickerDomain.selectionContext()?.trigger ||
@@ -28758,13 +28809,17 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           );
         const label = trigger?.querySelector("span.truncate.whitespace-nowrap") || trigger || composer;
         const style = getComputedStyle(label);
+        // The picker's effort caption may be translucent. Use the native
+        // editor foreground for an actionable control, even on a light theme.
+        const ink = getComputedStyle(composer.querySelector(".ProseMirror") || composer).color;
         for (const [name, value] of Object.entries({
           family: style.fontFamily, size: style.fontSize, weight: style.fontWeight,
-          height: style.lineHeight, spacing: style.letterSpacing, ink: style.color,
+          height: style.lineHeight, spacing: style.letterSpacing, ink,
         })) {
           const key = "--tp-" + name;
           if (panel.style.getPropertyValue(key) !== value) panel.style.setProperty(key, value);
         }
+        sessionViewDomain.fitTokenplanInline(panel);
       }
 
       function syncPosition(names = Object.keys(PANEL), { forceAutoFit = false } = {}) {

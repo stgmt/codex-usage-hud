@@ -14,7 +14,7 @@ import sys
 import threading
 from typing import Any
 
-from . import loading_feedback
+from . import loading_feedback, tokenplan_auth
 from .codex_app_runtime import launch_codex_app, restart_codex_app
 from .daemon import (
     CodexDaemonManager,
@@ -565,6 +565,7 @@ def run_daemon(
                 launched_codex_for_renderer = True
 
             force_renderer_retry = startup.mode == DEFAULT_DAEMON_STARTUP_RENDERER
+            checked_pid = None
             while True:
                 try:
                     if pending_codex_replacement_pid is not None:
@@ -598,6 +599,10 @@ def run_daemon(
                         overlay_handoff=overlay_handoff,
                         shutdown_coordinator=shutdown,
                     )
+                session_pid = _manager_primary_pid(manager)
+                if session_pid and session_pid != checked_pid:
+                    tokenplan_auth.start_release_check()
+                    checked_pid = session_pid
                 if force_renderer_retry:
                     exit_code = renderer(
                         clone_args_with_renderer_preference(args, True),

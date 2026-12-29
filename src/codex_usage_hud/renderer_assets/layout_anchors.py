@@ -705,7 +705,9 @@ TEXT = r"""
           // hitbox while keeping the left permission/mode gap compact.
           const protectedControl = rect.protectedFooterControl === true;
           // Legacy contract marker: rect.protectedFooterControl === true
-          const safetyPadding = composer.width < 540 ? 5 : 16;
+          // Gradually spend the margin on narrow rows. A hard breakpoint
+          // moved the model-side edge by 11px on a one-pixel resize.
+          const safetyPadding = clamp((composer.width - 480) / 4, 5, 16);
           // Legacy contract marker: const safetyPadding = protectedControl ? 14 : padding;
           const left = clamp(rect.left - safetyPadding, start, end);
           const right = clamp(rect.right + safetyPadding, start, end);
@@ -822,7 +824,7 @@ TEXT = r"""
           : Math.max(1, rowBottom - rowTop);
         const top = height > PANEL.request.collapsedHeight
           ? clamp(rowBottom - height, 8, Math.max(8, innerHeight - height - 8))
-          : clamp(rowTop + ((rowHeight - height) / 2) + 1, 8, Math.max(8, innerHeight - height - 8));
+          : clamp(rowTop + ((rowHeight - height) / 2), 8, Math.max(8, innerHeight - height - 8));
         return {
           left,
           top,
@@ -870,6 +872,7 @@ TEXT = r"""
 
       // The HUD is mounted under body, outside the native composer's font cascade.
       function syncComposerType(panel, anchor) {
+        if (!panel.querySelector('[data-field="requestLine"]')) return;
         const composer = composerElement();
         if (!composer) return;
         const trigger = modelPickerDomain.selectionContext()?.trigger ||
@@ -878,13 +881,17 @@ TEXT = r"""
           );
         const label = trigger?.querySelector("span.truncate.whitespace-nowrap") || trigger || composer;
         const style = getComputedStyle(label);
+        // The picker's effort caption may be translucent. Use the native
+        // editor foreground for an actionable control, even on a light theme.
+        const ink = getComputedStyle(composer.querySelector(".ProseMirror") || composer).color;
         for (const [name, value] of Object.entries({
           family: style.fontFamily, size: style.fontSize, weight: style.fontWeight,
-          height: style.lineHeight, spacing: style.letterSpacing, ink: style.color,
+          height: style.lineHeight, spacing: style.letterSpacing, ink,
         })) {
           const key = "--tp-" + name;
           if (panel.style.getPropertyValue(key) !== value) panel.style.setProperty(key, value);
         }
+        sessionViewDomain.fitTokenplanInline(panel);
       }
 """
 

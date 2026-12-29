@@ -24,6 +24,12 @@ Codex plugin, not as a separate product.
   A trusted click sends login/logout over
   the settings binding. The Windows host confirms logout before invoking the CLI.
   Session credentials never enter the renderer.
+- Fit one line at the model picker's font size. At narrow widths shorten the
+  activation label or show the action in the gear menu. Keep the full
+  accessible name, and remeasure on footer and model changes.
+- In the packaged Windows plugin, each new Desktop process triggers the installed
+  CLI's signed whole-package update check. The renderer cannot choose a feed,
+  start setup or update the standalone HUD.
 - Minimal settings persistence (`hud_settings.json`) limited to pill needs.
 
 ## Cut
