@@ -166,7 +166,8 @@ def test_account_menu_dispatch_and_identity_change():
             page.evaluate("""() => {
               window.settingsCommandBindingName = "bridge";
               window.messages = [];
-              window.ctx = {bindings:{available: () => true,
+              window.ctx = {lifecycle: {timeout: (owner, callback, delay) => window.setTimeout(callback, delay),
+                clearTimeout: id => window.clearTimeout(id)}, bindings:{available: () => true,
                 send: (name, data) => messages.push([name, data])}};
             }""")
             active = dict(_usage(0, 0), authState="signedIn", sessionKey="a", canLogout=True)
@@ -203,10 +204,23 @@ def test_account_menu_dispatch_and_identity_change():
             gear.click()
             signed_out = dict(authState="signedOut", sessionKey="b", canLogout=False)
             _show(page, signed_out)
-            assert main.inner_text() == "Войти" and not menu.is_visible()
+            assert main.inner_text() == "Активировать Токенплан" and not menu.is_visible()
             assert page.evaluate("messages") == []
-            main.get_by_text("Войти").click()
-            menu.get_by_text("Войти в Токенплан").click(timeout=1500)
+            activate = main.get_by_role("button", name="Активировать Токенплан")
+            assert main.locator("a").count() == 0
+            activate.evaluate("node => node.click()")
+            assert page.evaluate("messages") == []
+            activate.click(timeout=1500)
+            assert not menu.is_visible()
+            assert page.evaluate("messages.map(([, msg]) => msg.action)") == ["tokenplanLogin"]
+            assert activate.is_disabled()
+            _show(page, signed_out)
+            assert activate.is_disabled()
+            # A quick failure can skip the intermediate busy snapshot.
+            _show(page, dict(signed_out, sessionKey="retry", authState="error", authMessage="Вход отменён"))
+            menu.get_by_text("Вход отменён").wait_for(timeout=2000)
+            assert activate.is_enabled()
+            page.keyboard.press("Escape")
             _show(page, dict(signed_out, authState="busy"))
             gear.click()
             assert menu.get_by_role("menuitem").is_disabled()
@@ -221,10 +235,74 @@ def test_account_menu_dispatch_and_identity_change():
             _show(page, error)
             page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
             assert not menu.is_visible()
+            # Same visible label, different action. Neither the old href nor
+            # the previous account command may survive the transition.
+            for state in [dict(active, error="Нет подписки"), signed_out]:
+                _show(page, state)
+                assert main.inner_text() == "Активировать Токенплан"
+                gear.click()
+                if state["canLogout"]:
+                    assert main.get_by_role("link").get_attribute("href") == "https://tokenplan.aipomogator.ru/dashboard/overview#billing"
+                    assert main.locator("button.tokenplan-buy").count() == 0
+                    assert menu.locator("a").count() == 1
+                else:
+                    assert panel.locator("a").count() == 0
+                    assert activate.is_enabled()
+                    menu.get_by_text("Войти в Токенплан").click(timeout=1500)
+                page.keyboard.press("Escape")
             commands = page.evaluate("messages")
-            assert len(commands) == 2
-            for (name, data), action, key in zip(commands, ["tokenplanLogin", "tokenplanLogout"], ["b", "a"]):
+            assert len(commands) == 3
+            for (name, data), action, key in zip(commands, ["tokenplanLogin", "tokenplanLogout", "tokenplanLogin"], ["b", "a", "b"]):
                 assert name == "bridge" and data["action"] == action and data["sessionKey"] == key
                 assert set(data) == {"id", "createdAt", "action", "sessionKey"}
+            # A server denial can change canLogout without changing the file.
+            _show(page, dict(active, sessionKey="b", error="Нет подписки"))
+            assert main.get_by_role("link").is_visible()
+            gear.click()
+            menu.get_by_text("Выйти из Токенплана").click(timeout=1500)
+            _show(page, signed_out)
+            activate.press("Enter", timeout=1500)
+            assert page.evaluate("messages.slice(-2).map(([,d]) => d.action)") == ["tokenplanLogout", "tokenplanLogin"]
             page.close()
+        browser.close()
+
+def test_activation_recovers_from_missing_listener_without_replaying():
+    # РИСК: JS-функция доступна, но команда не дошла до обработчика CDP.
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 840, "height": 600})
+        _composer(page)
+        page.clock.install()
+        page.evaluate("""() => {
+          window.calls = 0;
+          window.settingsCommandBindingName = "bridge";
+          window.ctx = {lifecycle: {timeout: (owner, cb, ms) => window.setTimeout(cb, ms),
+            clearTimeout: id => window.clearTimeout(id)}, bindings: {
+            available: () => true, send: () => { calls++; return true; }
+          }};
+        }""")
+        out = dict(authState="signedOut", sessionKey="a", canLogout=False)
+        main = _show(page, out)
+        activate = main.get_by_role("button", name="Активировать Токенплан")
+        menu = page.get_by_role("menu")
+        activate.click(timeout=1500)
+        assert activate.is_disabled()
+        page.clock.fast_forward(15_000)
+        _show(page, out)
+        assert activate.is_enabled()
+        assert menu.is_visible() and "Повторите" in menu.inner_text()
+        assert page.evaluate("calls") == 1
+        page.keyboard.press("Escape")
+        page.evaluate("() => { ctx.bindings.send = () => { calls++; throw Error('private data'); }; }")
+        activate.click(timeout=1500)
+        assert activate.is_enabled() and menu.is_visible()
+        assert "Повторите" in menu.inner_text() and "private data" not in menu.inner_text()
+        page.evaluate("() => { ctx.bindings.send = () => { calls++; return true; }; }")
+        menu.get_by_role("menuitem").click(timeout=1500)
+        _show(page, dict(out, authState="busy"))
+        page.clock.fast_forward(90_000)
+        assert not menu.is_visible() and page.evaluate("calls") == 3
+        assert main.inner_text() == "Подождите…"
+        _show(page, dict(_usage(0, 0), authState="signedIn", sessionKey="b", canLogout=True))
+        assert not menu.is_visible() and "week" in main.inner_text()
         browser.close()

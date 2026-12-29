@@ -18,8 +18,10 @@ Codex plugin, not as a separate product.
 - Daemon/launcher: starts Codex Desktop with the fixed CDP debug port and
   injects the renderer HUD; reconnect/restart handling.
 - Renderer injection transport (CDP publish/apply of the payload snapshot).
-- Single-line status and Tokenplan account gear in the composer footer. Only the
-  gear and sign-in action open the menu. A trusted click sends login/logout over
+- Single-line status and Tokenplan account gear in the composer footer. The gear opens
+  the account menu. The activation button starts device sign-in directly when
+  signed out and links to plan selection when signed in without a subscription.
+  A trusted click sends login/logout over
   the settings binding. The Windows host confirms logout before invoking the CLI.
   Session credentials never enter the renderer.
 - Minimal settings persistence (`hud_settings.json`) limited to pill needs.
