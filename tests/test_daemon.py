@@ -342,13 +342,14 @@ def test_windows_listener_ignores_standalone_chatgpt_before_command_query(monkey
     audit.assert_not_called()
 
 
-def test_windows_listener_rejects_replaced_root_after_command_query(monkeypatch):
+@pytest.mark.parametrize("replacement", ["OpenAI.ChatGPT_1.2", "OpenAI.Codex_2.0"])
+def test_windows_listener_rejects_replaced_root_after_command_query(monkeypatch, replacement):
     from codex_usage_hud import codex_app_runtime as app
 
     listener = _windows_listener_for_rows([(41, 5)])
     listener._process_image_path = MagicMock(side_effect=[
         "C:/Program Files/WindowsApps/OpenAI.Codex_1.2/app/ChatGPT.exe",
-        "C:/Program Files/WindowsApps/OpenAI.ChatGPT_1.2/app/ChatGPT.exe",
+        f"C:/Program Files/WindowsApps/{replacement}/app/ChatGPT.exe",
     ])
     listener._root_command_line = MagicMock(return_value="ChatGPT.exe")
     audit = MagicMock(return_value=[])
