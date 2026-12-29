@@ -21,6 +21,8 @@ internal sealed class ComposerPanel : Form
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, int how);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after,
+        int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
@@ -189,6 +191,10 @@ internal sealed class ComposerPanel : Form
         if (Visible) Hide();
     }
 
+    internal static bool ShouldRestoreOrder(IntPtr host, IntPtr foreground, IntPtr atPanel, bool menuOpen) {
+        return host != IntPtr.Zero && foreground == host && atPanel == host && !menuOpen;
+    }
+
     void UpdatePlacement() {
         try {
             if (desktop.HasExited || stopping) { Application.ExitThread(); return; }
@@ -253,6 +259,14 @@ internal sealed class ComposerPanel : Form
         menu.BackColor = dark ? Color.FromArgb(40,40,42) : Color.White;
         menu.ForeColor = fgColor;
         if (!Visible) Show(new OwnerHandle { Handle=owner });
+        // A window restored from the tray can cover its own visible panel.
+        // Repair that inversion only. Never activate the panel or make it topmost.
+        var center = new Point(bounds.Left + bounds.Width/2, bounds.Top + bounds.Height/2);
+        var atPanel = GetAncestor(WindowFromPoint(center), 2);
+        if (ShouldRestoreOrder(owner, GetForegroundWindow(), atPanel, menu.Visible)) {
+            const uint noSize = 1, noMove = 2, noActivate = 0x10, noOwnerZOrder = 0x200;
+            SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, noSize | noMove | noActivate | noOwnerZOrder);
+        }
     }
 
     int WidthOf(string text) {

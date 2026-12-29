@@ -146,6 +146,17 @@ using System.Drawing;
 class Check {
     static int Main() {
         var box = new Rectangle(165,550,262,32);
+        // A restored tray window can cover its own visible, correctly sized panel.
+        // A different app, a menu, or an already exposed panel must keep its order.
+        var host = (IntPtr)31;
+        var panel = (IntPtr)41;
+        var other = (IntPtr)59;
+        if (!ComposerPanel.ShouldRestoreOrder(host, host, host, false) ||
+             ComposerPanel.ShouldRestoreOrder(host, host, panel, false) ||
+             ComposerPanel.ShouldRestoreOrder(host, other, host, false) ||
+             ComposerPanel.ShouldRestoreOrder(host, host, other, false) ||
+             ComposerPanel.ShouldRestoreOrder(host, host, host, true) ||
+             ComposerPanel.ShouldRestoreOrder(host, host, IntPtr.Zero, false)) return 5;
         var press = new ComposerPanel.ClickIntent("n1", "login", (IntPtr)1, box);
         if (press.Matches("n2", (IntPtr)1, box) || press.Matches("n1", (IntPtr)2, box) ||
             press.Matches("n1", (IntPtr)1, Rectangle.Empty) ||
