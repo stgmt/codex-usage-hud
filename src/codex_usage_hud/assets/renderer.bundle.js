@@ -4735,20 +4735,27 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     const panel = line.closest('[data-panel="request"]');
     const usage = payload?.tokenplan;
     const inactive = usage?.error === "Нет подписки";
-    const percent = value => {
-      if (!usage?.available || !Number.isFinite(value) || value < 0) return "—";
-      return value > 0 && value < 1 ? "<1%" : Math.floor(value) + "%";
+    const remaining = (window, limit = window?.limitPercent) => {
+      const used = window?.usedPercent;
+      if (!usage?.available || !Number.isFinite(used) || used < 0 ||
+          !Number.isFinite(limit) || limit <= 0) return "—";
+      const left = Math.max(0, 100 - 100 * used / limit);
+      return left > 0 && left < 1 ? "<1%" : Math.floor(left) + "%";
     };
-    const week = percent(usage?.weekly?.usedPercent);
-    const monthly = usage?.monthly?.usedPercent;
-    const exhausted = usage?.available && Number.isFinite(monthly) && monthly >= 100;
-    const month = exhausted ? "100% !" : percent(monthly);
-    const label = inactive ? "Нет подписки"
-      : "Расход месячного бюджета за последние 7 дней " + week + ", за месяц " + month;
+    const week = remaining(usage?.weekly);
+    const month = remaining(usage?.monthly, 100);
+    const label = inactive ? "Купить Токенплан"
+      : "Осталось на неделю " + week + ", на месяц " + month;
     if (panel.getAttribute("aria-label") === label && line.firstChild) return;
     panel.setAttribute("aria-label", label);
     if (inactive) {
-      line.textContent = label;
+      const link = document.createElement("a");
+      link.className = "tokenplan-buy";
+      link.textContent = label;
+      link.href = "https://tokenplan.aipomogator.ru/dashboard#billing";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      line.replaceChildren(link);
       return;
     }
     const metric = (name, value) => {
@@ -4756,15 +4763,14 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       item.className = "tokenplan-metric";
       const amount = document.createElement("span");
       amount.textContent = value;
+      if (value === "0%") item.dataset.exhausted = "true";
       item.append(name + " ", amount);
       return item;
     };
     const divider = document.createElement("span");
     divider.className = "tokenplan-divider";
     divider.textContent = " · ";
-    const monthlyItem = metric("mo", month);
-    if (exhausted) monthlyItem.dataset.exhausted = "true";
-    line.replaceChildren(metric("week", week), divider, monthlyItem);
+    line.replaceChildren(metric("week", week), divider, metric("mo", month));
   }
   function applyCurrentSessionPayload(root, payload) {
     setText(root, "topLine", "Tokenplan");
@@ -20731,6 +20737,18 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             text-align: center;
             white-space: nowrap;
             min-width: 0;
+          }
+          #${rootId} .tokenplan-buy {
+            font: inherit;
+            color: inherit;
+            pointer-events: auto;
+            cursor: pointer;
+            text-decoration: none;
+            white-space: inherit;
+          }
+          #${rootId} .tokenplan-buy:hover, #${rootId} .tokenplan-buy:focus-visible { text-decoration: underline; }
+          @container tokenplan-slot (width < 155px) {
+            #${rootId} .tokenplan-buy { font-size: min(12px, 12cqi); line-height: inherit; }
           }
           #${rootId} .tokenplan-divider { margin-inline: .22em; }
           #${rootId} .tokenplan-metric > span { font-variant-numeric: tabular-nums; }

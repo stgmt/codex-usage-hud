@@ -39,16 +39,12 @@ Codex plugin, not as a separate product.
 
 ## Pill requirements (Tokenplan)
 
-- Place a compact, noninteractive status before the model selector. Match
-  the native caption font and colour. Show `week 12% · mo 38%` without a brand,
-  account name or expanded card. In tight spaces keep both labelled values.
-- Use `weekly.used_percent` and `monthly.used_percent` as supplied by
-  the standard `GET /api/client/usage` response. Both values
-  are shares of the monthly budget. The first is a rolling seven-day period.
-  Round down and show `<1%` for a positive value below one. Only the exhausted
-  month gets `mo 100% !`.
-- Display `Нет подписки` when `account.has_active_subscription` is false and
-  dashes when data is unavailable. Never retain another account's readings.
+- Show remaining weekly and monthly percentages before the model selector.
+  Compare rolling seven-day usage to the server's weekly limit and period
+  usage to 100. Floor positive values, with <1% for a positive fraction.
+  Missing limits show dashes. Clear old values after account changes.
+- Only a confirmed inactive subscription shows the Купить Токенплан link.
+  Open the billing tab and leave checkout to the user.
 - The collector reads the plugin credential locally. The API key never reaches
   renderer JS. Refresh without a model turn.
 
