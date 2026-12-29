@@ -119,6 +119,9 @@ def test_launched_codex_retries_initial_renderer_attach_before_restart() -> None
     assert result == 0
     assert renderer.call_count == 2
     assert manager.wait_for_codex.call_count == 2
+    launch.assert_called_once_with(debugger=True)
+    services.create_loading.assert_not_called()
+    assert all(call.kwargs["loading_feedback"] is None for call in renderer.call_args_list)
     restart.assert_not_called()
 
 

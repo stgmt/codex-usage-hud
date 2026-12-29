@@ -7,6 +7,8 @@ from collections.abc import Callable
 import ctypes
 from dataclasses import dataclass
 import hashlib
+import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -21,12 +23,17 @@ from . import tokenplan_usage
 
 COMMANDS = {"tokenplanLogin": "login", "tokenplanLogout": "logout"}
 _FIELDS = {"action", "id", "createdAt", "sessionKey"}
-_FAILED = "Не удалось выполнить команду. Повторите попытку."
+_logger = logging.getLogger("codex_usage_hud.daemon.tokenplan_auth")
+_LAUNCH_FAILED = "Не удалось запустить плагин. Проверьте установку Токенплана."
+_TRANSPORT_ERROR = 6
 _MESSAGES = {
     2: "Обновите плагин Tokenplan.",
     3: "Данные входа изменились или заняты.",
     4: "Вход отменён или время ожидания истекло.",
     5: "Выполнен выход на этом компьютере. Отзыв ключа не подтверждён.",
+    _TRANSPORT_ERROR: "Нет ответа от Токенплана. Проверьте соединение и повторите попытку.",
+    7: "Токенплан временно недоступен. Повторите попытку позже.",
+    8: "Не удалось изменить файлы профиля. Проверьте права доступа и повторите попытку.",
 }
 
 
@@ -36,12 +43,18 @@ class _Identity:
     digest: str
 
     @classmethod
-    def read(cls) -> _Identity:
+    def read(cls, *, require_key: bool = False) -> _Identity:
         path = tokenplan_usage._credential_path().absolute()
         try:
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            raw = path.read_bytes()
+            if require_key:
+                data = json.loads(raw)
+                key = data.get("api_key") if isinstance(data, dict) else None
+                if not isinstance(key, str) or not key.strip():
+                    return cls(path.parent.parent, "")
+            digest = hashlib.sha256(raw).hexdigest()
         except FileNotFoundError:
-            digest = "none"
+            digest = "" if require_key else "none"
         except (OSError, ValueError):
             digest = ""
         return cls(path.parent.parent, digest)
@@ -59,12 +72,15 @@ def _codex_owner():
 def _confirm_logout() -> bool:
     # MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND.
     # Closing the dialog, the default answer and a failed prompt all cancel.
-    return ctypes.windll.user32.MessageBoxW(
+    answer = ctypes.windll.user32.MessageBoxW(
         _codex_owner(),
         "Выйти из Tokenplan на этом компьютере?\nПодписка и вход на других устройствах сохранятся.",
         "Tokenplan",
         0x00010124,
-    ) == 6
+    )
+    if not answer:
+        raise OSError("Confirmation unavailable")
+    return answer == 6
 
 
 def _installed_cli(home: Path) -> tuple[Path, Path, Path, dict[str, str]]:
@@ -126,6 +142,41 @@ def _run_cli(action: str, identity: _Identity) -> int:
         timeout=600, creationflags=subprocess.CREATE_NO_WINDOW,
     )
     return result.returncode
+
+
+def _notify(refresh: Callable[[], None]) -> None:
+    try:
+        refresh()
+    except Exception:
+        # The renderer may reconnect while Windows is asking for confirmation.
+        # Its next snapshot reads the result even if the notification was lost.
+        _logger.warning("Tokenplan auth: renderer refresh failed")
+
+
+def _change_session(action: str, identity: _Identity) -> str:
+    logout = action == "tokenplanLogout"
+    if logout:
+        try:
+            if not _confirm_logout():
+                return ""
+        except OSError:
+            _logger.warning("Tokenplan logout: confirmation unavailable")
+            return "Не удалось открыть подтверждение выхода. Повторите попытку в окне Codex."
+    # The CLI also checks this fingerprint inside its write lock. Only repeat
+    # a failed transport during revocation, never a login or a changed profile.
+    for attempt in (1, 2):
+        if _Identity.read(require_key=attempt == 2) != identity:
+            return ""
+        code = _run_cli(action, identity)
+        if not code:
+            return ""
+        _logger.warning("Tokenplan %s: attempt=%d exit=%d", COMMANDS[action], attempt, code)
+        if not logout or code != _TRANSPORT_ERROR:
+            break
+    return _MESSAGES.get(code, (
+        "Не удалось подтвердить выход. Повторите попытку." if logout
+        else "Не удалось войти. Повторите попытку."
+    ))
 
 
 class TokenplanSession:
@@ -223,7 +274,7 @@ class TokenplanSession:
                 self._busy = action
                 start = True
         if not start:
-            refresh()
+            _notify(refresh)
             return
         tokenplan_usage.invalidate_usage()
         try:
@@ -232,25 +283,21 @@ class TokenplanSession:
                 name="tokenplan-auth", daemon=True,
             ).start()
         except RuntimeError:
-            self._finish(_FAILED, refresh)
+            _logger.warning("Tokenplan auth: worker unavailable")
+            self._finish(_LAUNCH_FAILED, refresh)
 
     def _execute(self, action: str, identity: _Identity, refresh: Callable[[], None]) -> None:
-        message = ""
+        _notify(refresh)
         try:
-            refresh()
-            if action == "tokenplanLogout" and not _confirm_logout():
-                return
-            # The CLI also checks this fingerprint inside its write lock.
-            if _Identity.read() != identity:
-                return
-            code = _run_cli(action, identity)
-            if code:
-                message = _MESSAGES.get(code, _FAILED)
+            message = _change_session(action, identity)
+        except subprocess.TimeoutExpired:
+            _logger.warning("Tokenplan %s: command timed out", COMMANDS[action])
+            message = "Истекло время ожидания ответа плагина. Повторите попытку."
         except Exception:
-            # Paths, child output and raw errors never enter a renderer payload.
-            message = _FAILED
-        finally:
-            self._finish(message, refresh)
+            # Paths, child output and raw errors never enter a renderer payload or log.
+            _logger.warning("Tokenplan %s: command could not start", COMMANDS[action])
+            message = _LAUNCH_FAILED
+        self._finish(message, refresh)
 
     def _finish(self, message: str, refresh: Callable[[], None]) -> None:
         tokenplan_usage.invalidate_usage()
@@ -258,7 +305,7 @@ class TokenplanSession:
             self._bind(_Identity.read())
             self._message = message
             self._busy = ""
-        refresh()
+        _notify(refresh)
 
 
 session = TokenplanSession()

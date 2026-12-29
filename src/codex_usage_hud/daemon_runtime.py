@@ -527,27 +527,18 @@ def run_daemon(
             renderer_recovery_failures = 0
             seamless_recovery = False
             pending_codex_replacement_pid: int | None = None
-            if startup.mode == DEFAULT_DAEMON_STARTUP_WAIT:
-                startup_loading = services.create_loading(
-                    args,
-                    title="Запуск HUD",
-                    message="Проверяю подключение к Codex по CDP…",
-                ).start()
+            # The renderer owns the pill. A separate topmost helper waiting
+            # through first sign-in can outlive the session it reports on.
+            # Only open a desktop prompt when there is an action to take.
             if (
                 startup.mode == DEFAULT_DAEMON_STARTUP_RENDERER
                 and startup.launch_codex
             ):
-                startup_loading = services.create_loading(
-                    args,
-                    title="Запуск HUD",
-                    message="Запускаю Codex App в режиме отладки…",
-                ).start()
                 try:
                     launch_port = (
                         services.select_launch_port() if services.select_launch_port else None
                     )
                 except (OSError, RuntimeError) as exc:
-                    startup_loading.close()
                     services.append_diagnostic(
                         "renderer_cdp_launch_failed",
                         reason=str(exc),
@@ -555,7 +546,6 @@ def run_daemon(
                     )
                     return RENDERER_HUD_UNAVAILABLE
                 if not services.launch(debugger=True):
-                    startup_loading.close()
                     services.append_diagnostic(
                         "renderer_cdp_launch_failed",
                         **({"port": launch_port} if launch_port is not None else {}),

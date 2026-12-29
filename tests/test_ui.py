@@ -17459,8 +17459,6 @@ class DaemonLifecycleTests(unittest.TestCase):
             wait_for_codex=MagicMock(),
             poll_seconds=0.1,
         )
-        loading = MagicMock()
-        loading.start.return_value = loading
         args = SimpleNamespace(daemon_poll_ms=500, no_startup_prompt=True)
 
         launch_app = MagicMock(return_value=False)
@@ -17473,7 +17471,7 @@ class DaemonLifecycleTests(unittest.TestCase):
                     launch_codex=True,
                 )
             ),
-            create_loading=MagicMock(return_value=loading),
+            create_loading=MagicMock(),
             run_renderer=MagicMock(),
             select_launch_port=MagicMock(return_value=59629),
             launch=launch_app,
@@ -17485,23 +17483,21 @@ class DaemonLifecycleTests(unittest.TestCase):
         self.assertEqual(exit_code, RENDERER_HUD_UNAVAILABLE)
         launch_app.assert_called_once_with(debugger=True)
         manager.wait_for_codex.assert_not_called()
-        loading.close.assert_called_once_with()
+        services.create_loading.assert_not_called()
         diagnostic.assert_called_once_with(
             "renderer_cdp_launch_failed",
             port=59629,
             source="daemon-startup",
         )
 
-    def test_daemon_shows_progress_immediately_for_existing_codex(self) -> None:
+    def test_daemon_attaches_without_passive_startup_card(self) -> None:
         manager = SimpleNamespace(
             wait_for_codex=MagicMock(),
             poll_seconds=0.1,
         )
-        loading = MagicMock()
-        loading.start.return_value = loading
         args = SimpleNamespace(daemon_poll_ms=500, no_startup_prompt=True)
 
-        create_loading = MagicMock(return_value=loading)
+        create_loading = MagicMock()
         run_hud = MagicMock(return_value=0)
         services = _daemon_services_for_test(
             manager=manager,
@@ -17517,13 +17513,8 @@ class DaemonLifecycleTests(unittest.TestCase):
 
         self.assertEqual(run_daemon(args, services=services), 0)
 
-        create_loading.assert_called_once_with(
-            args,
-            title="正在启动 Renderer HUD",
-            message="正在检查 Codex 的 CDP 连接…",
-        )
-        loading.start.assert_called_once_with()
-        self.assertIs(run_hud.call_args.kwargs["loading_feedback"], loading)
+        create_loading.assert_not_called()
+        self.assertIsNone(run_hud.call_args.kwargs["loading_feedback"])
 
     def test_daemon_startup_launches_missing_codex_directly_with_renderer(self) -> None:
         manager = SimpleNamespace(snapshot=MagicMock(return_value=SimpleNamespace(found=False)))

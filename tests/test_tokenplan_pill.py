@@ -84,20 +84,20 @@ def test_direct_percentages_floor_and_warn_only_for_exhausted_month():
         page = browser.new_page(viewport={"width": 840, "height": 600})
         _composer(page)
         for week, month, expected in [
-            (0, 0, "week 100% · mo 100%"),
-            (0.008, 0.02, "week 99% · mo 99%"),
-            (12.99, 38.8, "week 74% · mo 61%"),
-            (20, 40, "week 60% · mo 60%"),
-            (50, 99.999, "week 0% · mo <1%"),
-            (100, 99.9, "week 0% · mo <1%"),
-            (50, 100, "week 0% · mo 0%"),
-            (20, 101, "week 60% · mo 0%"),
+            (0, 0, "нед. 100% · мес. 100%"),
+            (0.008, 0.02, "нед. 99% · мес. 99%"),
+            (12.99, 38.8, "нед. 74% · мес. 61%"),
+            (20, 40, "нед. 60% · мес. 60%"),
+            (50, 99.999, "нед. 0% · мес. <1%"),
+            (100, 99.9, "нед. 0% · мес. <1%"),
+            (50, 100, "нед. 0% · мес. 0%"),
+            (20, 101, "нед. 60% · мес. 0%"),
         ]:
             main = _show(page, _usage(week, month))
             assert main.inner_text() == expected
             assert main.locator("[data-exhausted]").count() == int(month >= 100) + int(week >= 50)
             if month >= 100:
-                assert main.locator("[data-exhausted]").last.inner_text() == "mo 0%"
+                assert main.locator("[data-exhausted]").last.inner_text() == "мес. 0%"
         browser.close()
 
 
@@ -115,11 +115,11 @@ def test_footer_aligns_before_model_and_preserves_both_values_in_narrow_slots():
                 window.ctx = {bindings: {available: () => true}};
             }""")
             for data, full, short in [
-                (_usage(12, 38), "week 76% · mo 62%", "w 76% · m 62%"),
-                (_usage(0, 0), "week 100% · mo 100%", "w 100% · m 100%"),
-                (_usage(50, 99.9), "week 0% · mo <1%", "w 0% · m <1%"),
+                (_usage(12, 38), "нед. 76% · мес. 62%", "н. 76% · м. 62%"),
+                (_usage(0, 0), "нед. 100% · мес. 100%", "н. 100% · м. 100%"),
+                (_usage(50, 99.9), "нед. 0% · мес. <1%", "н. 0% · м. <1%"),
                 ({"error": "Нет подписки"}, "Активировать Токенплан", "Активировать"),
-                ({}, "week — · mo —", "w — · m —"),
+                ({}, "нед. — · мес. —", "н. — · м. —"),
             ]:
                 main = _show(page, dict(data, authState="signedIn", sessionKey="a", canLogout=True))
                 for width in (375, 240, 190, 180, 175, 172, 171, 160, 154, 144, 130, 120, 95, 72, 64, 54, 32, 375):
@@ -128,6 +128,15 @@ def test_footer_aligns_before_model_and_preserves_both_values_in_narrow_slots():
                     assert main.inner_text() in (full, short, ""), info
                     if width >= 240:
                         assert main.inner_text() == full, info
+                    if main.inner_text() == short:
+                        assert panel.evaluate("""p => {
+                            p.dataset.tpFit = 'full';
+                            const line = p.querySelector('[data-field=requestLine]');
+                            const main = line.parentElement;
+                            const overflow = line.scrollWidth > line.clientWidth || main.scrollWidth > main.clientWidth;
+                            p.dataset.tpFit = 'short';
+                            return overflow;
+                        }"""), info
                     if width >= 160:
                         assert main.inner_text(), info
                     if width <= 64:
@@ -243,7 +252,7 @@ def test_native_inline_controls_follow_model_text_and_live_footer_width():
             model.evaluate("""m => {m.style.width='201px';m.firstChild.textContent='GPT-6.3 Astra Extra High'}""")
             wait_slot(175)
             update(dict(active, **_usage(12, 38)))
-            assert line.inner_text() in ("week 76% · mo 62%", "w 76% · m 62%")
+            assert line.inner_text() in ("нед. 76% · мес. 62%", "н. 76% · м. 62%")
             assert_aligned()
             # A theme transition can finish after the renderer has positioned
             # the footer. Neither the slot nor the usage payload changes.
@@ -278,13 +287,13 @@ def test_no_stale_usage_or_action_after_identity_switch():
         page = browser.new_page(viewport={"width": 840, "height": 600})
         _composer(page)
         for data, expected in [
-            (_usage(11, 33), "week 78% · mo 67%"),
-            (_usage(22, 44), "week 56% · mo 56%"),
+            (_usage(11, 33), "нед. 78% · мес. 67%"),
+            (_usage(22, 44), "нед. 56% · мес. 56%"),
             ({"error": "Нет подписки"}, "Активировать Токенплан"),
-            (_usage(12, 100), "week 76% · mo 0%"),
-            ({"error": "ключ отклонён (401)"}, "week — · mo —"),
-            ({"error": "шлюз недоступен"}, "week — · mo —"),
-            (None, "week — · mo —"),
+            (_usage(12, 100), "нед. 76% · мес. 0%"),
+            ({"error": "ключ отклонён (401)"}, "нед. — · мес. —"),
+            ({"error": "шлюз недоступен"}, "нед. — · мес. —"),
+            (None, "нед. — · мес. —"),
         ]:
             main = _show(page, data)
             assert main.inner_text() == expected
@@ -448,5 +457,5 @@ def test_activation_recovers_from_missing_listener_without_replaying():
         assert not menu.is_visible() and page.evaluate("calls") == 3
         assert main.inner_text() == "Подождите…"
         _show(page, dict(_usage(0, 0), authState="signedIn", sessionKey="b", canLogout=True))
-        assert not menu.is_visible() and "week" in main.inner_text()
+        assert not menu.is_visible() and "нед." in main.inner_text()
         browser.close()
