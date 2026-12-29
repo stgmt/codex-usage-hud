@@ -5,7 +5,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from codex_usage_hud import runtime_orchestration
 from codex_usage_hud.config import UserConfig
+from codex_usage_hud.core.parser import ParsedSession
 from codex_usage_hud.renderer_session_lifecycle import (
     RendererSessionLoopControls,
     RendererSessionResources,
@@ -208,6 +210,51 @@ def test_renderer_session_startup_failure_closes_partial_resources_in_reverse() 
         )
 
     assert order == ["bridge", "client", "updates", "overlay", "context"]
+
+
+def test_cold_desktop_exit_during_first_retry_closes_loading_window(tmp_path) -> None:
+    # РИСК: подменены окно, диспетчер процессов и транспорт. Пробуем
+    # фактическую сборку сессии, цикл повторов и завершение его ресурсов.
+    loading = MagicMock()
+    daemon = SimpleNamespace(codex_is_running=MagicMock(return_value=False))
+    client = SimpleNamespace(
+        last_status="failed", last_error="URLError: <urlopen error timed out>",
+        update_startup=MagicMock(return_value=False), close=MagicMock(),
+    )
+    context = SimpleNamespace(
+        settings_store=SimpleNamespace(path=tmp_path / "hud_settings.json"),
+        user_config=UserConfig.defaults(), close=MagicMock(),
+    )
+    bridge = MagicMock()
+    bridge.start.return_value = "http://127.0.0.1:8765"
+    services = RuntimeServices(
+        clock=runtime_orchestration._SystemRuntimeClock(),
+        context_factory=lambda _args: context,
+        renderer_factory=lambda _port, _timeout: client,
+        overlay_factory=lambda _context: MagicMock(),
+        update_manager_factory=MagicMock,
+        bridge_factory=lambda *_args, **_kwargs: bridge,
+        snapshot_builder=MagicMock(return_value=ParsedSession()),
+    )
+    with (
+        patch.object(runtime_orchestration, "_renderer_startup_plan",
+                     return_value=RendererStartupPlan(
+                         scenario=runtime_orchestration.RENDERER_STARTUP_ATTACH_OBSERVED,
+                         port=9229, port_source="test")),
+        patch.object(runtime_orchestration, "_prepare_codex_window_for_renderer",
+                     return_value=(True, "visible", "", 123)),
+        patch.object(runtime_orchestration, "_wait_for_visible_codex_window",
+                     return_value=(True, "visible", "", 123)),
+    ):
+        result = run_renderer_hud_session(
+            SimpleNamespace(), lock_already_held=True, daemon_manager=daemon,
+            services=services, loading_feedback=loading,
+        )
+    assert result == runtime_orchestration.DAEMON_RESTART_REQUESTED
+    daemon.codex_is_running.assert_called_once()
+    client.update_startup.assert_called_once()
+    client.close.assert_called_once()
+    loading.close.assert_called_once()
 
 
 def test_renderer_session_loop_controls_schedule_and_reset_response_retry() -> None:

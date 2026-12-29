@@ -21,9 +21,12 @@ def _delayed_desktop(monkeypatch, discover):
     monkeypatch.setattr(client._target_discovery, "_list_targets", discover)
     monkeypatch.setattr(client, "_install", MagicMock())
     monkeypatch.setattr(client, "_send_update", MagicMock(return_value=True))
-    monkeypatch.setattr(client, "update", lambda snapshot, **kw: client.update_payload(
-        {"topLine": snapshot.status}, **kw,
-    ))
+    client._theme_snapshot = object()
+    monkeypatch.setattr(renderer_client, "_renderer_theme_payload", lambda _: {})
+    monkeypatch.setattr(renderer_client, "support_qr_payload", lambda: [])
+    payload = MagicMock()
+    payload.to_json.return_value = {"topLine": "waiting"}
+    monkeypatch.setattr(renderer_client, "payload_from_snapshot", lambda *args, **kw: payload)
     return client
 
 
@@ -115,6 +118,54 @@ def test_cold_desktop_needs_a_payload_ack_even_after_the_page_is_visible(monkeyp
     assert waits == [1, 2]
     running.assert_called_with(True)
     assert client.last_attach_metrics["attempts"] == 3
+
+
+def test_cold_desktop_delayed_first_binding_retries_until_ack(monkeypatch):
+    page = {"type": "page", "url": "app://-/index.html", "id": "desktop",
+            "webSocketDebuggerUrl": "ws://127.0.0.1:9229/devtools/page/1"}
+    client = _delayed_desktop(monkeypatch, lambda *_: [page])
+    binding = MagicMock()
+    binding.wait_ready.side_effect = [False, True]
+    client._active_session_binding = binding
+    waits = []
+    assert renderer_client.wait_for_renderer(
+        client, ParsedSession, timeout_seconds=0, retry_until_ready=True,
+        monotonic=lambda: sum(waits), sleep=waits.append,
+        startup_running=lambda slow: len(waits) < 3,
+    )
+    assert waits == [1]
+    assert binding.wait_ready.call_count == 2
+    client._send_update.assert_called_once()
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_cold_desktop_lock_during_payload_build_needs_fresh_ack(monkeypatch, resume):
+    page = {"type": "page", "url": "app://-/index.html", "id": "desktop",
+            "webSocketDebuggerUrl": "ws://127.0.0.1:9229/devtools/page/1"}
+    client = _delayed_desktop(monkeypatch, lambda *_: [page])
+    build = renderer_client.payload_from_snapshot
+    probe = MagicMock(return_value=(True, 1))
+    monkeypatch.setattr(client, "_probe_renderer_alive", probe)
+
+    def lock_during_build(snapshot, **kw):
+        client.quiesce()
+        if resume:
+            client.resume()
+        return build(snapshot, **kw)
+
+    monkeypatch.setattr(renderer_client, "payload_from_snapshot", lock_during_build)
+    assert not client.update_startup(ParsedSession())
+    assert client.startup_pending
+    assert probe.call_count == int(resume)
+    client._send_update.assert_not_called()
+    monkeypatch.setattr(renderer_client, "payload_from_snapshot", build)
+    if not resume:
+        client.resume()
+    for _ in range(renderer_client.WARMUP_ACK_TARGET - int(resume)):
+        assert not client.update_startup(ParsedSession())
+    client._send_update.assert_not_called()
+    assert client.update_startup(ParsedSession())
+    client._send_update.assert_called_once()
 
 
 def test_renderer_domains_exports_the_payload_builder_owner() -> None:

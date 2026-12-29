@@ -668,6 +668,8 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                 if exit_requested.is_set():
                     return 0
                 if startup_exit is not None:
+                    if local_loading is not None:
+                        local_loading.close()
                     return startup_exit
                 if not renderer_attached:
                     original_error = client.last_error

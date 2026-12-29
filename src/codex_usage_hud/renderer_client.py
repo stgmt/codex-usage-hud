@@ -738,6 +738,21 @@ class RendererHudClient:
         except Exception:
             return
 
+    def _recovery_gate(self, *, startup_retry: bool) -> bool | None:
+        """A probe-only tick is useful to the event loop, never an attach ACK."""
+        if self._quiesced:
+            result = False
+        elif self._degraded:
+            result = self._degraded_tick()
+        elif self._warming:
+            result = self._warmup_tick()
+        else:
+            return None
+        if startup_retry:
+            self.startup_pending = True
+            return False
+        return result
+
     def update(
         self,
         snapshot: ParsedSession,
@@ -767,12 +782,9 @@ class RendererHudClient:
         request_rows_limit: int = 30,
         startup_retry: bool = False,
     ) -> bool:
-        if self._quiesced:
-            return False
-        if self._degraded:
-            return self._degraded_tick()
-        if self._warming:
-            return self._warmup_tick()
+        gate = self._recovery_gate(startup_retry=startup_retry)
+        if gate is not None:
+            return gate
         started = time.perf_counter()
         if not startup_retry:
             deferred = self._update_gate_state()
@@ -845,12 +857,7 @@ class RendererHudClient:
 
     def update_startup(self, snapshot: ParsedSession) -> bool:
         """Try a cold-start payload without poisoning the normal retry gate."""
-        self.startup_pending = self._quiesced or self._warming
-        if self.startup_pending:
-            # A resume probe can succeed without delivering any HUD payload.
-            if self._warming and not self._quiesced:
-                self._warmup_tick()
-            return False
+        self.startup_pending = False
         return self.update(snapshot, startup_retry=True)
 
     def show_startup(self, payload: dict[str, object]) -> bool:
@@ -863,12 +870,10 @@ class RendererHudClient:
         *,
         startup_retry: bool = False,
     ) -> bool:
-        if self._quiesced:
-            return False
-        if self._degraded:
-            return self._degraded_tick()
-        if self._warming:
-            return self._warmup_tick()
+        # A session lock may have arrived while building the payload.
+        gate = self._recovery_gate(startup_retry=startup_retry)
+        if gate is not None:
+            return gate
         if not self.enabled:
             self.last_status = "disabled"
             return False
@@ -882,6 +887,8 @@ class RendererHudClient:
             lock = threading.Lock()
             self._update_lock = lock
         if not lock.acquire(blocking=False):
+            if startup_retry:
+                self.startup_pending = True
             self._defer_update("busy", 0.0)
             return False
         update_ok = False
@@ -992,7 +999,7 @@ class RendererHudClient:
                 active_session_binding_primed = True
                 wait_ready = getattr(self._active_session_binding, "wait_ready", None)
                 if callable(wait_ready) and not wait_ready(self.timeout_seconds):
-                    raise RuntimeError(
+                    raise TimeoutError(
                         "renderer active-session binding was not ready"
                     )
             stage = "payload_apply"
