@@ -203,10 +203,23 @@ def test_account_menu_dispatch_and_identity_change():
             gear.click()
             signed_out = dict(authState="signedOut", sessionKey="b", canLogout=False)
             _show(page, signed_out)
-            assert main.inner_text() == "Войти" and not menu.is_visible()
+            assert main.inner_text() == "Активировать Токенплан" and not menu.is_visible()
             assert page.evaluate("messages") == []
-            main.get_by_text("Войти").click()
-            menu.get_by_text("Войти в Токенплан").click(timeout=1500)
+            activate = main.get_by_role("button", name="Активировать Токенплан")
+            assert main.locator("a").count() == 0
+            activate.evaluate("node => node.click()")
+            assert page.evaluate("messages") == []
+            activate.click(timeout=1500)
+            assert not menu.is_visible()
+            assert page.evaluate("messages.map(([, msg]) => msg.action)") == ["tokenplanLogin"]
+            assert activate.is_disabled()
+            _show(page, signed_out)
+            assert activate.is_disabled()
+            # A quick failure can skip the intermediate busy snapshot.
+            _show(page, dict(signed_out, sessionKey="retry", authState="error", authMessage="Вход отменён"))
+            menu.get_by_text("Вход отменён").wait_for(timeout=2000)
+            assert activate.is_enabled()
+            page.keyboard.press("Escape")
             _show(page, dict(signed_out, authState="busy"))
             gear.click()
             assert menu.get_by_role("menuitem").is_disabled()
@@ -221,9 +234,24 @@ def test_account_menu_dispatch_and_identity_change():
             _show(page, error)
             page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
             assert not menu.is_visible()
+            # Same visible label, different action. Neither the old href nor
+            # the previous account command may survive the transition.
+            for state in [dict(active, error="Нет подписки"), signed_out]:
+                _show(page, state)
+                assert main.inner_text() == "Активировать Токенплан"
+                gear.click()
+                if state["canLogout"]:
+                    assert main.get_by_role("link").get_attribute("href") == "https://tokenplan.aipomogator.ru/dashboard/overview#billing"
+                    assert main.locator("button.tokenplan-buy").count() == 0
+                    assert menu.locator("a").count() == 1
+                else:
+                    assert panel.locator("a").count() == 0
+                    assert activate.is_enabled()
+                    menu.get_by_text("Войти в Токенплан").click(timeout=1500)
+                page.keyboard.press("Escape")
             commands = page.evaluate("messages")
-            assert len(commands) == 2
-            for (name, data), action, key in zip(commands, ["tokenplanLogin", "tokenplanLogout"], ["b", "a"]):
+            assert len(commands) == 3
+            for (name, data), action, key in zip(commands, ["tokenplanLogin", "tokenplanLogout", "tokenplanLogin"], ["b", "a", "b"]):
                 assert name == "bridge" and data["action"] == action and data["sessionKey"] == key
                 assert set(data) == {"id", "createdAt", "action", "sessionKey"}
             page.close()
