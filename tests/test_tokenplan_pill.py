@@ -148,7 +148,7 @@ def test_no_stale_usage_or_action_after_identity_switch():
             assert main.inner_text() == expected
             link = main.locator("a")
             if expected == "Купить Токенплан":
-                assert link.get_attribute("href") == "https://tokenplan.aipomogator.ru/dashboard#billing"
+                assert link.get_attribute("href") == "https://tokenplan.aipomogator.ru/dashboard/overview#billing"
                 link.click(trial=True, timeout=1500)
             else:
                 assert link.count() == 0

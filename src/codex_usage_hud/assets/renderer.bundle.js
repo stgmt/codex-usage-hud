@@ -4752,7 +4752,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       const link = document.createElement("a");
       link.className = "tokenplan-buy";
       link.textContent = label;
-      link.href = "https://tokenplan.aipomogator.ru/dashboard#billing";
+      link.href = "https://tokenplan.aipomogator.ru/dashboard/overview#billing";
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       line.replaceChildren(link);
