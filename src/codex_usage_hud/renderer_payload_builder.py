@@ -159,9 +159,9 @@ def payload_from_snapshot(
     if snapshot.error and snapshot.status in {"missing", "error"}:
         top_line = f"{_status_label(snapshot.status)} | {_compact(snapshot.error, 120)}"
     top_progress = _top_progress(snapshot)
-    from .tokenplan_usage import tokenplan_snapshot
+    from .tokenplan_auth import session as tokenplan_session
 
-    tokenplan = tokenplan_snapshot()
+    tokenplan = tokenplan_session.snapshot()
     if snapshot.error and snapshot.status in {"missing", "error"}:
         top_progress = {
             "collapsed": [_top_progress_metric(top_line, 1.0, "error")],

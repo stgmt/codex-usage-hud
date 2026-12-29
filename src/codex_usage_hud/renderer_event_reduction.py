@@ -132,6 +132,8 @@ def reduce_event(
         if isinstance(theme, Mapping) and theme:
             plan.theme_payload = dict(theme)
             plan.request_domains("settings", force_fast=True)
+    elif event_type == "tokenplan_auth_changed":
+        plan.request_domains("currentSession", force_fast=True)
     elif event_type == "settings_command_received":
         action = _event_action(event)
         if action in {

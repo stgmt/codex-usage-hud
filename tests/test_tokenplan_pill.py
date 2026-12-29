@@ -155,3 +155,76 @@ def test_no_stale_usage_or_action_after_identity_switch():
             if not (data or {}).get("available"):
                 assert "%" not in page.get_by_role("status").get_attribute("aria-label")
         browser.close()
+
+
+def test_account_menu_dispatch_and_identity_change():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        for theme in ("light", "dark"):
+            page = browser.new_page(viewport={"width": 840, "height": 600})
+            _composer(page, theme)
+            page.evaluate("""() => {
+              window.settingsCommandBindingName = "bridge";
+              window.messages = [];
+              window.ctx = {bindings:{available: () => true,
+                send: (name, data) => messages.push([name, data])}};
+            }""")
+            active = dict(_usage(0, 0), authState="signedIn", sessionKey="a", canLogout=True)
+            main = _show(page, active)
+            gear = page.get_by_role("button", name="Настройки Токенплана")
+            menu = page.get_by_role("menu")
+            for width in (54, 64):
+                panel = page.locator("[data-panel]")
+                panel.evaluate("(p,w) => p.style.width=w+'px'", width)
+                for data, action in [(active, "Выйти из Токенплана"),
+                                     (dict(active, error="Нет подписки"), "Выйти из Токенплана"),
+                                     (dict(authState="signedOut", sessionKey="b", canLogout=False), "Войти в Токенплан")]:
+                    _show(page, data)
+                    gear.click(timeout=2000)
+                    assert menu.get_by_role("menuitem").inner_text() == action
+                    if data.get("error"):
+                        assert menu.get_by_role("link").inner_text() == "Активировать Токенплан"
+                    if data is active:
+                        assert "100%" in menu.inner_text()
+                    assert menu.evaluate("m => [...m.children].every(c => !c.offsetWidth || parseFloat(getComputedStyle(c).fontSize) >= 12)")
+                    page.keyboard.press("Escape")
+            panel.evaluate("p => p.style.width='320px'")
+            _show(page, active)
+            gear.click(timeout=2000)
+            assert menu.is_visible()
+            gear.click()
+            assert not menu.is_visible()
+            gear.press("Enter")
+            page.keyboard.press("Escape")
+            assert not menu.is_visible()
+            gear.click()
+            page.locator("#model").click()
+            assert not menu.is_visible()
+            gear.click()
+            signed_out = dict(authState="signedOut", sessionKey="b", canLogout=False)
+            _show(page, signed_out)
+            assert main.inner_text() == "Войти" and not menu.is_visible()
+            assert page.evaluate("messages") == []
+            main.get_by_text("Войти").click()
+            menu.get_by_text("Войти в Токенплан").click(timeout=1500)
+            _show(page, dict(signed_out, authState="busy"))
+            gear.click()
+            assert menu.get_by_role("menuitem").is_disabled()
+            _show(page, dict(active, error="Нет подписки"))
+            assert main.get_by_role("link").inner_text() == "Активировать Токенплан"
+            gear.click()
+            menu.get_by_text("Выйти из Токенплана").click()
+            error = dict(signed_out, authState="error", sessionKey="c", authMessage="Отзыв ключа не подтверждён.")
+            _show(page, error)
+            menu.get_by_text(error["authMessage"]).wait_for(timeout=2000)
+            page.keyboard.press("Escape")
+            _show(page, error)
+            page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+            assert not menu.is_visible()
+            commands = page.evaluate("messages")
+            assert len(commands) == 2
+            for (name, data), action, key in zip(commands, ["tokenplanLogin", "tokenplanLogout"], ["b", "a"]):
+                assert name == "bridge" and data["action"] == action and data["sessionKey"] == key
+                assert set(data) == {"id", "createdAt", "action", "sessionKey"}
+            page.close()
+        browser.close()

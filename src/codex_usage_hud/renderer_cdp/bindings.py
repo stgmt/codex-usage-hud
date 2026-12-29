@@ -46,6 +46,7 @@ class _RendererBinding:
         self.timeout_seconds = max(0.05, float(timeout_seconds))
         self.disconnect_callback = disconnect_callback
         self.retry_same_target = bool(retry_same_target)
+        self.guarded_actions: frozenset[str] = frozenset()
         self._lock = threading.Lock()
         self._send_lock = threading.Lock()
         self._stop_event = threading.Event()
@@ -244,6 +245,13 @@ class _RendererBinding:
                 {"name": self.binding_name},
             )
             pending = {1, 2, 3}
+            # Runtime.addBinding also exposes the function in subframes. For
+            # account commands use the browser's main-frame and world metadata,
+            # never an origin, frame ID or URL supplied in the JS message.
+            main_frame = ""
+            app_contexts: dict[int, str] = {}
+            if self.guarded_actions:
+                self._send_command(sock, 4, "Page.getFrameTree", {})
             while not stop_event.is_set():
                 try:
                     message = receive_message(sock)
@@ -251,6 +259,27 @@ class _RendererBinding:
                     continue
                 payload = json.loads(message)
                 command_id = payload.get("id")
+                if self.guarded_actions:
+                    method = payload.get("method")
+                    params = payload.get("params") or {}
+                    if command_id == 4:
+                        frame = payload.get("result", {}).get("frameTree", {}).get("frame", {})
+                        if str(frame.get("url", "")).startswith("app://-/"):
+                            main_frame = str(frame.get("id") or "")
+                        continue
+                    if method == "Runtime.executionContextsCleared":
+                        app_contexts.clear()
+                    elif method == "Runtime.executionContextDestroyed":
+                        app_contexts.pop(params.get("executionContextId"), None)
+                    elif method == "Runtime.executionContextCreated":
+                        context = params.get("context", {})
+                        aux = context.get("auxData", {})
+                        identifier = context.get("id")
+                        if type(identifier) is int:
+                            app_contexts.pop(identifier, None)
+                            if (aux.get("isDefault") is True
+                                    and context.get("origin") in ("app://-", "app://-/")):
+                                app_contexts[identifier] = str(aux.get("frameId") or "")
                 if command_id in pending:
                     pending.remove(int(command_id))
                     if not pending:
@@ -275,6 +304,7 @@ class _RendererBinding:
                 self._handle_binding_payload(
                     str(params.get("payload") or ""),
                     callback_queue,
+                    trusted=bool(main_frame and app_contexts.get(params.get("executionContextId")) == main_frame),
                 )
         except Exception as exc:
             disconnect_reason = f"{self.binding_name} binding closed: {type(exc).__name__}"
@@ -330,6 +360,8 @@ class _RendererBinding:
         self,
         raw_payload: str,
         callback_queue: queue.Queue[object] | None = None,
+        *,
+        trusted: bool = False,
     ) -> None:
         if callback_queue is None:
             callback_queue = self._callback_queue
@@ -338,6 +370,9 @@ class _RendererBinding:
         except json.JSONDecodeError:
             return
         if not isinstance(value, dict):
+            return
+        action = value.get("action")
+        if not trusted and isinstance(action, str) and action in self.guarded_actions:
             return
         if callback_queue is None:
             try:

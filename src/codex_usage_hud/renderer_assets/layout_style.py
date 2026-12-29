@@ -1533,12 +1533,48 @@ TEXT = r"""
             pointer-events: auto;
             cursor: pointer;
             text-decoration: none;
+            border: none; background: transparent; padding: 0;
             white-space: inherit;
           }
           #${rootId} .tokenplan-buy:hover, #${rootId} .tokenplan-buy:focus-visible { text-decoration: underline; }
           @container tokenplan-slot (width < 186px) {
             #${rootId} [data-panel="request"] .codex-usage-hud-line:has(.tokenplan-buy) { line-height: 15px; }
             #${rootId} .tokenplan-buy { white-space: normal; font-size: min(12px, 11cqi); }
+          }
+          #${rootId} .tokenplan-gear, #${rootId} .tokenplan-menu button {
+            pointer-events: auto; cursor: pointer; background: transparent;
+            color: inherit; border: 0; border-radius: 5px; font: inherit;
+          }
+          #${rootId} .tokenplan-gear {
+            flex: none; display: grid; place-items: center; padding: 0;
+            width: 23px; height: 23px; margin-inline: 5px -3px; opacity: .8;
+          }
+          #${rootId} .tokenplan-gear svg {
+            width: 15px; height: 15px; fill: none; stroke: currentColor;
+            stroke-width: 1.8; stroke-linejoin: round;
+          }
+          #${rootId} .tokenplan-menu {
+            position: fixed; inset: auto; margin: 0; padding: 5px; pointer-events: auto;
+            width: min(212px, 95vw); height: auto; background: #28282b; color: #eee;
+            border: 1px solid #ffffff1a; border-radius: 11px;
+            box-shadow: 0 5px 22px #0003; font: 400 13px/1.35 var(--tp-family, system-ui);
+            text-align: left; white-space: normal;
+          }
+          #${rootId}[data-theme-variant="light"] .tokenplan-menu {
+            background: white; color: #242424; border-color: #0002;
+          }
+          #${rootId} .tokenplan-menu > div { opacity: .7; padding: 5px 9px; font-size: 12px; }
+          #${rootId} .tokenplan-menu button { text-align: left; width: 100%; padding: 8px 9px; }
+          #${rootId} .tokenplan-menu button:disabled { opacity: .5; cursor: default; }
+          #${rootId} .tokenplan-gear:is(:hover,[aria-expanded="true"]), #${rootId} .tokenplan-menu button:is(:hover,:focus-visible) {
+            opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent);
+          }
+          @container tokenplan-slot (width < 230px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-main:has(.tokenplan-gear) {
+              padding: 0 4px; font-size: min(var(--tp-size, 13px), calc(7.7cqi - 2.7px));
+            }
+            #${rootId} .tokenplan-gear { margin-inline: 1px -2px; }
+            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-buy { white-space: normal; font-size: min(12px, calc(11cqi - 4px)); }
           }
           #${rootId} .tokenplan-divider { margin-inline: .22em; }
           #${rootId} .tokenplan-metric > span { font-variant-numeric: tabular-nums; }
@@ -1564,6 +1600,21 @@ TEXT = r"""
             #${rootId} [data-panel="request"] .codex-usage-hud-line { white-space: normal; }
             #${rootId} .tokenplan-metric { display: block; white-space: nowrap; }
             #${rootId} .tokenplan-divider { display: none; }
+          }
+          #${rootId} .tokenplan-compact { display: none; }
+          #${rootId} .tokenplan-compact a { color: inherit; text-decoration: underline; }
+          @container tokenplan-slot (width < 172px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-main:has(.tokenplan-gear) {
+              font-size: 11px; line-height: 14px;
+            }
+            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-metric { display: block; white-space: nowrap; }
+            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-divider { display: none; }
+            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-buy { font-size: 11px; }
+          }
+          @container tokenplan-slot (width < 114px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-line:has(+ .tokenplan-gear) { display: none; }
+            #${rootId} .tokenplan-gear { margin: 0; }
+            #${rootId} .tokenplan-compact:not(:empty) { display: block; padding: 6px 9px; white-space: normal; font-size: 13px; }
           }
           #${rootId} .codex-usage-hud-budget-rails {
             display: grid;
