@@ -2126,7 +2126,6 @@ TEXT = r"""
     const usage = payload?.tokenplan;
     const disconnected = usage?.authState && !usage.canLogout && usage.authState !== "signedIn";
     const inactive = !disconnected && usage?.error === "Нет подписки";
-    renderTokenplanMenu(panel, line, usage);
     const remaining = (window, limit = window?.limitPercent) => {
       const used = window?.usedPercent;
       if (!usage?.available || !Number.isFinite(used) || used < 0 ||
@@ -2138,6 +2137,7 @@ TEXT = r"""
     const month = remaining(usage?.monthly, 100);
     const label = disconnected && !usage.sessionKey ? "Обновление…" : disconnected ? (usage.authState === "busy" ? "Подождите…" : "Войти") : inactive ? "Активировать Токенплан"
       : "Осталось на неделю " + week + ", на месяц " + month;
+    renderTokenplanMenu(panel, line, usage, label, inactive, disconnected);
     if (panel.getAttribute("aria-label") === label && line.firstChild) return;
     panel.setAttribute("aria-label", label);
     if (disconnected && !usage.sessionKey) {
@@ -2158,12 +2158,8 @@ TEXT = r"""
       return;
     }
     if (inactive) {
-      const link = document.createElement("a");
+      const link = tokenplanActivationLink(label);
       link.className = "tokenplan-buy";
-      link.textContent = label;
-      link.href = "https://tokenplan.aipomogator.ru/dashboard/overview#billing";
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
       line.replaceChildren(link);
       return;
     }
@@ -2181,7 +2177,16 @@ TEXT = r"""
     divider.textContent = " · ";
     line.replaceChildren(metric("week", week), divider, metric("mo", month));
   }
-  function renderTokenplanMenu(panel, line, usage) {
+  function tokenplanActivationLink(label) {
+    const link = document.createElement("a");
+    link.href = "https://tokenplan.aipomogator.ru/dashboard/overview#billing";
+    link.rel = "noopener noreferrer";
+    link.target = "_blank";
+    link.textContent = label;
+    return link;
+  }
+
+  function renderTokenplanMenu(panel, line, usage, label, inactive, disconnected) {
     let gear = panel.querySelector(".tokenplan-gear");
     let menu = panel.querySelector(".tokenplan-menu");
     if (!usage?.sessionKey || !usage.authState) {
@@ -2215,7 +2220,9 @@ TEXT = r"""
       const item = document.createElement("button");
       item.type = "button";
       item.setAttribute("role", "menuitem");
-      menu.append(title, item);
+      const compact = document.createElement("section");
+      compact.className = "tokenplan-compact";
+      menu.append(title, compact, item);
       panel.append(menu);
       menu.ontoggle = () => gear.setAttribute("aria-expanded", String(menu.matches(":popover-open")));
       for (const control of [gear, menu]) {
@@ -2238,7 +2245,13 @@ TEXT = r"""
       };
       menu.onkeydown = e => {
         e.stopPropagation();
-        if (e.key === "Escape" || e.key === "Tab") {
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const link = menu.querySelector("a");
+          if (link?.offsetWidth && document.activeElement === item) link.focus();
+          else item.focus();
+        }
+        if (e.key === "Escape") {
           menu.hidePopover();
           gear.focus({preventScroll: true});
         }
@@ -2253,16 +2266,36 @@ TEXT = r"""
           createdAt: now, sessionKey: gear.tpSession,
           action: gear.tpLogout ? "tokenplanLogout" : "tokenplanLogin",
         });
-        if (sent) menu.hidePopover();
-        else title.textContent = "Перезапустите Codex";
+        if (sent) {
+          gear.tpSubmitted = gear.tpSession;
+          menu.hidePopover();
+        } else title.textContent = "Перезапустите Codex";
       };
     }
     const logout = Boolean(usage.canLogout);
     if (usage.authState === "busy" || gear.tpSession !== usage.sessionKey || gear.tpLogout !== logout) menu.hidePopover();
+    if (gear.tpSubmitted && gear.tpSubmitted !== usage.sessionKey && usage.authState !== "busy") {
+      gear.tpSubmitted = null;
+      if (usage.authState === "error" && usage.authMessage) {
+        requestAnimationFrame(() => {
+          if (gear.isConnected && gear.tpSession === usage.sessionKey && !menu.matches(":popover-open")) gear.click();
+        });
+      }
+    }
     gear.tpSession = usage.sessionKey;
     gear.tpLogout = logout;
     const available = ctx.bindings.available(settingsCommandBindingName);
     menu.firstChild.textContent = available ? usage.authMessage || "Токенплан" : "Перезапустите Codex";
+    const compact = menu.querySelector(".tokenplan-compact");
+    if (compact.dataset.label !== label) {
+      compact.dataset.label = label;
+      compact.replaceChildren();
+      if (inactive) {
+        compact.append(tokenplanActivationLink(label));
+      } else if (!disconnected) {
+        compact.textContent = label;
+      }
+    }
     const item = menu.lastChild;
     item.disabled = !available || usage.authState === "busy";
     item.textContent = logout ? "Выйти из Токенплана" : "Войти в Токенплан";

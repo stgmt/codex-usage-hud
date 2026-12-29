@@ -4736,7 +4736,6 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     const usage = payload?.tokenplan;
     const disconnected = usage?.authState && !usage.canLogout && usage.authState !== "signedIn";
     const inactive = !disconnected && usage?.error === "Нет подписки";
-    renderTokenplanMenu(panel, line, usage);
     const remaining = (window, limit = window?.limitPercent) => {
       const used = window?.usedPercent;
       if (!usage?.available || !Number.isFinite(used) || used < 0 ||
@@ -4748,6 +4747,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     const month = remaining(usage?.monthly, 100);
     const label = disconnected && !usage.sessionKey ? "Обновление…" : disconnected ? (usage.authState === "busy" ? "Подождите…" : "Войти") : inactive ? "Активировать Токенплан"
       : "Осталось на неделю " + week + ", на месяц " + month;
+    renderTokenplanMenu(panel, line, usage, label, inactive, disconnected);
     if (panel.getAttribute("aria-label") === label && line.firstChild) return;
     panel.setAttribute("aria-label", label);
     if (disconnected && !usage.sessionKey) {
@@ -4768,12 +4768,8 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       return;
     }
     if (inactive) {
-      const link = document.createElement("a");
+      const link = tokenplanActivationLink(label);
       link.className = "tokenplan-buy";
-      link.textContent = label;
-      link.href = "https://tokenplan.aipomogator.ru/dashboard/overview#billing";
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
       line.replaceChildren(link);
       return;
     }
@@ -4791,7 +4787,16 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     divider.textContent = " · ";
     line.replaceChildren(metric("week", week), divider, metric("mo", month));
   }
-  function renderTokenplanMenu(panel, line, usage) {
+  function tokenplanActivationLink(label) {
+    const link = document.createElement("a");
+    link.href = "https://tokenplan.aipomogator.ru/dashboard/overview#billing";
+    link.rel = "noopener noreferrer";
+    link.target = "_blank";
+    link.textContent = label;
+    return link;
+  }
+
+  function renderTokenplanMenu(panel, line, usage, label, inactive, disconnected) {
     let gear = panel.querySelector(".tokenplan-gear");
     let menu = panel.querySelector(".tokenplan-menu");
     if (!usage?.sessionKey || !usage.authState) {
@@ -4825,7 +4830,9 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       const item = document.createElement("button");
       item.type = "button";
       item.setAttribute("role", "menuitem");
-      menu.append(title, item);
+      const compact = document.createElement("section");
+      compact.className = "tokenplan-compact";
+      menu.append(title, compact, item);
       panel.append(menu);
       menu.ontoggle = () => gear.setAttribute("aria-expanded", String(menu.matches(":popover-open")));
       for (const control of [gear, menu]) {
@@ -4848,7 +4855,13 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
       };
       menu.onkeydown = e => {
         e.stopPropagation();
-        if (e.key === "Escape" || e.key === "Tab") {
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const link = menu.querySelector("a");
+          if (link?.offsetWidth && document.activeElement === item) link.focus();
+          else item.focus();
+        }
+        if (e.key === "Escape") {
           menu.hidePopover();
           gear.focus({preventScroll: true});
         }
@@ -4863,16 +4876,36 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           createdAt: now, sessionKey: gear.tpSession,
           action: gear.tpLogout ? "tokenplanLogout" : "tokenplanLogin",
         });
-        if (sent) menu.hidePopover();
-        else title.textContent = "Перезапустите Codex";
+        if (sent) {
+          gear.tpSubmitted = gear.tpSession;
+          menu.hidePopover();
+        } else title.textContent = "Перезапустите Codex";
       };
     }
     const logout = Boolean(usage.canLogout);
     if (usage.authState === "busy" || gear.tpSession !== usage.sessionKey || gear.tpLogout !== logout) menu.hidePopover();
+    if (gear.tpSubmitted && gear.tpSubmitted !== usage.sessionKey && usage.authState !== "busy") {
+      gear.tpSubmitted = null;
+      if (usage.authState === "error" && usage.authMessage) {
+        requestAnimationFrame(() => {
+          if (gear.isConnected && gear.tpSession === usage.sessionKey && !menu.matches(":popover-open")) gear.click();
+        });
+      }
+    }
     gear.tpSession = usage.sessionKey;
     gear.tpLogout = logout;
     const available = ctx.bindings.available(settingsCommandBindingName);
     menu.firstChild.textContent = available ? usage.authMessage || "Токенплан" : "Перезапустите Codex";
+    const compact = menu.querySelector(".tokenplan-compact");
+    if (compact.dataset.label !== label) {
+      compact.dataset.label = label;
+      compact.replaceChildren();
+      if (inactive) {
+        compact.append(tokenplanActivationLink(label));
+      } else if (!disconnected) {
+        compact.textContent = label;
+      }
+    }
     const item = menu.lastChild;
     item.disabled = !available || usage.authState === "busy";
     item.textContent = logout ? "Выйти из Токенплана" : "Войти в Токенплан";
@@ -20917,6 +20950,21 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             #${rootId} [data-panel="request"] .codex-usage-hud-line { white-space: normal; }
             #${rootId} .tokenplan-metric { display: block; white-space: nowrap; }
             #${rootId} .tokenplan-divider { display: none; }
+          }
+          #${rootId} .tokenplan-compact { display: none; }
+          #${rootId} .tokenplan-compact a { color: inherit; text-decoration: underline; }
+          @container tokenplan-slot (width < 172px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-main:has(.tokenplan-gear) {
+              font-size: 11px; line-height: 14px;
+            }
+            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-metric { display: block; white-space: nowrap; }
+            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-divider { display: none; }
+            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-buy { font-size: 11px; }
+          }
+          @container tokenplan-slot (width < 114px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-line:has(+ .tokenplan-gear) { display: none; }
+            #${rootId} .tokenplan-gear { margin: 0; }
+            #${rootId} .tokenplan-compact:not(:empty) { display: block; padding: 6px 9px; white-space: normal; font-size: 13px; }
           }
           #${rootId} .codex-usage-hud-budget-rails {
             display: grid;

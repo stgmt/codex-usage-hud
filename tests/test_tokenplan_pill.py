@@ -173,6 +173,23 @@ def test_account_menu_dispatch_and_identity_change():
             main = _show(page, active)
             gear = page.get_by_role("button", name="Настройки Токенплана")
             menu = page.get_by_role("menu")
+            for width in (54, 64):
+                panel = page.locator("[data-panel]")
+                panel.evaluate("(p,w) => p.style.width=w+'px'", width)
+                for data, action in [(active, "Выйти из Токенплана"),
+                                     (dict(active, error="Нет подписки"), "Выйти из Токенплана"),
+                                     (dict(authState="signedOut", sessionKey="b", canLogout=False), "Войти в Токенплан")]:
+                    _show(page, data)
+                    gear.click(timeout=2000)
+                    assert menu.get_by_role("menuitem").inner_text() == action
+                    if data.get("error"):
+                        assert menu.get_by_role("link").inner_text() == "Активировать Токенплан"
+                    if data is active:
+                        assert "100%" in menu.inner_text()
+                    assert menu.evaluate("m => [...m.children].every(c => !c.offsetWidth || parseFloat(getComputedStyle(c).fontSize) >= 12)")
+                    page.keyboard.press("Escape")
+            panel.evaluate("p => p.style.width='320px'")
+            _show(page, active)
             gear.click(timeout=2000)
             assert menu.is_visible()
             gear.click()
@@ -197,6 +214,13 @@ def test_account_menu_dispatch_and_identity_change():
             assert main.get_by_role("link").inner_text() == "Активировать Токенплан"
             gear.click()
             menu.get_by_text("Выйти из Токенплана").click()
+            error = dict(signed_out, authState="error", sessionKey="c", authMessage="Отзыв ключа не подтверждён.")
+            _show(page, error)
+            menu.get_by_text(error["authMessage"]).wait_for(timeout=2000)
+            page.keyboard.press("Escape")
+            _show(page, error)
+            page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+            assert not menu.is_visible()
             commands = page.evaluate("messages")
             assert len(commands) == 2
             for (name, data), action, key in zip(commands, ["tokenplanLogin", "tokenplanLogout"], ["b", "a"]):

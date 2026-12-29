@@ -1601,6 +1601,21 @@ TEXT = r"""
             #${rootId} .tokenplan-metric { display: block; white-space: nowrap; }
             #${rootId} .tokenplan-divider { display: none; }
           }
+          #${rootId} .tokenplan-compact { display: none; }
+          #${rootId} .tokenplan-compact a { color: inherit; text-decoration: underline; }
+          @container tokenplan-slot (width < 172px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-main:has(.tokenplan-gear) {
+              font-size: 11px; line-height: 14px;
+            }
+            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-metric { display: block; white-space: nowrap; }
+            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-divider { display: none; }
+            #${rootId} .codex-usage-hud-main:has(.tokenplan-gear) .tokenplan-buy { font-size: 11px; }
+          }
+          @container tokenplan-slot (width < 114px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-line:has(+ .tokenplan-gear) { display: none; }
+            #${rootId} .tokenplan-gear { margin: 0; }
+            #${rootId} .tokenplan-compact:not(:empty) { display: block; padding: 6px 9px; white-space: normal; font-size: 13px; }
+          }
           #${rootId} .codex-usage-hud-budget-rails {
             display: grid;
             gap: 7px;
