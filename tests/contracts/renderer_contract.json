@@ -6,8 +6,8 @@
   },
   "currentBundle": {
     "phase": "P6.7",
-    "sha256": "685a730abb465ff5bf1c8cd1c324091c573d32502e9cd7a2cae818afb77bbaac",
-    "byteLength": 1604610
+    "sha256": "84c508065ccb16758a80ee9a914a2013843ff350e72bf006bcf4cb69462de20a",
+    "byteLength": 1605434
   },
   "sha256": "f83d65265c55143fa775f509f09ce109c2aa75a03946b42cf462cb6cbd4ea637",
   "byteLength": 548705,
@@ -44,7 +44,7 @@
     "mutationObservers": 11,
     "resizeObservers": 3,
     "setIntervals": 6,
-    "setTimeouts": 47,
+    "setTimeouts": 48,
     "kernelSetIntervals": 1,
     "kernelSetTimeouts": 11
   },
@@ -139,17 +139,17 @@
     "model_picker", "theme", "session_view_speed_tier", "session_view_speed_tier",
     "session_view_progress", "copy_feedback", "activity_trail_locate",
     "activity_virtualization_frame", "activity_request_materialization",
-    "activity_round_expand_settle", "conversation_locate_pulse", "thread_find_refill",
-    "thread_find_refill", "thread_find_open", "thread_find_identity", "thread_find_identity",
-    "session_cleanup_scan_watchdog", "storage", "session_index_control_watchdog",
-    "background_usage_policy", "background_usage_request", "background_usage_fetch",
-    "codex_cli_launch_timeout", "codex_cli_launch_min_visible", "session_index_status_watchdog",
-    "native_title_restore", "native_title_restore", "native_title_reveal", "layout_settle",
-    "layout_settle", "layout_settle", "composer_layout", "layout_preview", "layout_bootstrap",
-    "layout_bootstrap", "composer_attachments", "layout_report", "active_session",
-    "active_session", "active_session", "active_session", "active_session_bootstrap",
-    "session_cleanup_search", "session_transfer_selection", "session_transfer_select_all",
-    "session_transfer_selection", "stale_guard"
+    "activity_round_expand_settle", "conversation_locate_pulse", "tokenplan_session_ack",
+    "thread_find_refill", "thread_find_refill", "thread_find_open", "thread_find_identity",
+    "thread_find_identity", "session_cleanup_scan_watchdog", "storage",
+    "session_index_control_watchdog", "background_usage_policy", "background_usage_request",
+    "background_usage_fetch", "codex_cli_launch_timeout", "codex_cli_launch_min_visible",
+    "session_index_status_watchdog", "native_title_restore", "native_title_restore",
+    "native_title_reveal", "layout_settle", "layout_settle", "layout_settle", "composer_layout",
+    "layout_preview", "layout_bootstrap", "layout_bootstrap", "composer_attachments",
+    "layout_report", "active_session", "active_session", "active_session", "active_session",
+    "active_session_bootstrap", "session_cleanup_search", "session_transfer_selection",
+    "session_transfer_select_all", "session_transfer_selection", "stale_guard"
   ],
   "timeoutInventory": [
     {"owner": "model_picker", "creation": "ctx.lifecycle.timeout(\"model_picker\", patchCodexModelPicker, delay)", "cleanup": "ctx.lifecycle.clearTimeout(timer)"},

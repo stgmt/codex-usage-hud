@@ -2197,20 +2197,35 @@ TEXT = r"""
       if (!menu.matches(":popover-open")) gear.click();
       return;
     }
-    const now = Date.now();
-    const sent = ctx.bindings.send(settingsCommandBindingName, {
-      id: "tp-" + now + "-" + Math.random().toString(36).slice(2),
-      createdAt: now, sessionKey: gear.tpSession, action,
-    });
-    if (!sent) {
-      menu.firstChild.textContent = "Перезапустите Codex";
-      if (!menu.matches(":popover-open")) gear.click();
-      return;
-    }
-    item.disabled = true;
     const login = panel.querySelector("button.tokenplan-buy");
+    const showFailure = () => {
+      if (!gear.isConnected) return;
+      gear.tpSubmitted = null;
+      gear.tpAckTimer = 0;
+      gear.tpFailure = "Нет ответа от плагина. Повторите попытку.";
+      menu.firstChild.textContent = gear.tpFailure;
+      item.disabled = false;
+      if (login) login.disabled = false;
+      if (!menu.matches(":popover-open")) gear.click();
+    };
+    const now = Date.now();
+    let sent;
+    try {
+      sent = ctx.bindings.send(settingsCommandBindingName, {
+        id: "tp-" + now + "-" + Math.random().toString(36).slice(2),
+        createdAt: now, sessionKey: gear.tpSession, action,
+      });
+    } catch {
+      return showFailure();
+    }
+    if (!sent) return showFailure();
+    item.disabled = true;
     if (login) login.disabled = true;
+    gear.tpFailure = "";
     gear.tpSubmitted = gear.tpSession;
+    // The JS binding can outlive its CDP listener. Wait only for acknowledgement,
+    // never time out the user's browser interaction or resend a command.
+    gear.tpAckTimer = ctx.lifecycle.timeout("tokenplan_session_ack", showFailure, 10000);
     menu.hidePopover();
   }
 
@@ -2218,6 +2233,7 @@ TEXT = r"""
     let gear = panel.querySelector(".tokenplan-gear");
     let menu = panel.querySelector(".tokenplan-menu");
     if (!usage?.sessionKey || !usage.authState) {
+      if (gear?.tpAckTimer) ctx.lifecycle.clearTimeout(gear.tpAckTimer);
       gear?.remove();
       menu?.remove();
       return;
@@ -2287,10 +2303,15 @@ TEXT = r"""
       item.onclick = e => submitTokenplanSession(panel, e, gear.tpLogout ? "tokenplanLogout" : "tokenplanLogin");
     }
     const logout = Boolean(usage.canLogout);
-    if (usage.authState === "busy" || gear.tpSession !== usage.sessionKey || gear.tpLogout !== logout) menu.hidePopover();
+    const changed = gear.tpSession !== usage.sessionKey || gear.tpLogout !== logout;
+    if (usage.authState === "busy" || changed) {
+      if (gear.tpAckTimer) ctx.lifecycle.clearTimeout(gear.tpAckTimer);
+      gear.tpAckTimer = 0;
+      gear.tpFailure = "";
+      menu.hidePopover();
+    }
     // A server-side revocation can flip the action before the local key changes.
-    if (gear.tpSubmitted && usage.authState !== "busy" &&
-        (gear.tpSubmitted !== usage.sessionKey || gear.tpLogout !== logout)) {
+    if (gear.tpSubmitted && usage.authState !== "busy" && changed) {
       gear.tpSubmitted = null;
       if (usage.authState === "error" && usage.authMessage) {
         requestAnimationFrame(() => {
@@ -2301,7 +2322,7 @@ TEXT = r"""
     gear.tpSession = usage.sessionKey;
     gear.tpLogout = logout;
     const available = ctx.bindings.available(settingsCommandBindingName);
-    menu.firstChild.textContent = available ? usage.authMessage || "Токенплан" : "Перезапустите Codex";
+    menu.firstChild.textContent = available ? gear.tpFailure || usage.authMessage || "Токенплан" : "Перезапустите Codex";
     const compact = menu.querySelector(".tokenplan-compact");
     if (compact.dataset.label !== label || compact.dataset.activation !== activation) {
       compact.dataset.activation = activation;

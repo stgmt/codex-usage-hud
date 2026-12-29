@@ -166,7 +166,8 @@ def test_account_menu_dispatch_and_identity_change():
             page.evaluate("""() => {
               window.settingsCommandBindingName = "bridge";
               window.messages = [];
-              window.ctx = {bindings:{available: () => true,
+              window.ctx = {lifecycle: {timeout: (owner, callback, delay) => window.setTimeout(callback, delay),
+                clearTimeout: id => window.clearTimeout(id)}, bindings:{available: () => true,
                 send: (name, data) => messages.push([name, data])}};
             }""")
             active = dict(_usage(0, 0), authState="signedIn", sessionKey="a", canLogout=True)
@@ -263,4 +264,45 @@ def test_account_menu_dispatch_and_identity_change():
             activate.press("Enter", timeout=1500)
             assert page.evaluate("messages.slice(-2).map(([,d]) => d.action)") == ["tokenplanLogout", "tokenplanLogin"]
             page.close()
+        browser.close()
+
+def test_activation_recovers_from_missing_listener_without_replaying():
+    # РИСК: JS-функция доступна, но команда не дошла до обработчика CDP.
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 840, "height": 600})
+        _composer(page)
+        page.clock.install()
+        page.evaluate("""() => {
+          window.calls = 0;
+          window.settingsCommandBindingName = "bridge";
+          window.ctx = {lifecycle: {timeout: (owner, cb, ms) => window.setTimeout(cb, ms),
+            clearTimeout: id => window.clearTimeout(id)}, bindings: {
+            available: () => true, send: () => { calls++; return true; }
+          }};
+        }""")
+        out = dict(authState="signedOut", sessionKey="a", canLogout=False)
+        main = _show(page, out)
+        activate = main.get_by_role("button", name="Активировать Токенплан")
+        menu = page.get_by_role("menu")
+        activate.click(timeout=1500)
+        assert activate.is_disabled()
+        page.clock.fast_forward(15_000)
+        _show(page, out)
+        assert activate.is_enabled()
+        assert menu.is_visible() and "Повторите" in menu.inner_text()
+        assert page.evaluate("calls") == 1
+        page.keyboard.press("Escape")
+        page.evaluate("() => { ctx.bindings.send = () => { calls++; throw Error('private data'); }; }")
+        activate.click(timeout=1500)
+        assert activate.is_enabled() and menu.is_visible()
+        assert "Повторите" in menu.inner_text() and "private data" not in menu.inner_text()
+        page.evaluate("() => { ctx.bindings.send = () => { calls++; return true; }; }")
+        menu.get_by_role("menuitem").click(timeout=1500)
+        _show(page, dict(out, authState="busy"))
+        page.clock.fast_forward(90_000)
+        assert not menu.is_visible() and page.evaluate("calls") == 3
+        assert main.inner_text() == "Подождите…"
+        _show(page, dict(_usage(0, 0), authState="signedIn", sessionKey="b", canLogout=True))
+        assert not menu.is_visible() and "week" in main.inner_text()
         browser.close()
