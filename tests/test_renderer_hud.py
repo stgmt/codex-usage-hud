@@ -456,7 +456,7 @@ class RendererHudPayloadTests(unittest.TestCase):
         self.assertEqual(payload["appVersion"], __version__)
         self.assertNotIn("本会话用量", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertIn("Осталось на неделю", renderer_hud.RENDERER_HUD_SCRIPT)
-        self.assertIn("Купить Токенплан", renderer_hud.RENDERER_HUD_SCRIPT)
+        self.assertIn("Активировать Токенплан", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn('data-field="tokenplanPlan"', renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn("实时请求", renderer_hud.RENDERER_HUD_SCRIPT)
         self.assertNotIn("符号说明", renderer_hud.RENDERER_HUD_SCRIPT)

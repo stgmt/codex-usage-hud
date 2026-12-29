@@ -43,7 +43,7 @@ Codex plugin, not as a separate product.
   Compare rolling seven-day usage to the server's weekly limit and period
   usage to 100. Floor positive values, with <1% for a positive fraction.
   Missing limits show dashes. Clear old values after account changes.
-- Only a confirmed inactive subscription shows the Купить Токенплан link.
+- Only a confirmed inactive subscription shows the Активировать Токенплан link.
   Open the billing tab and leave checkout to the user.
 - The collector reads the plugin credential locally. The API key never reaches
   renderer JS. Refresh without a model turn.

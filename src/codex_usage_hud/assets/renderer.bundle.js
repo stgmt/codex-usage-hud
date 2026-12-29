@@ -4744,7 +4744,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
     };
     const week = remaining(usage?.weekly);
     const month = remaining(usage?.monthly, 100);
-    const label = inactive ? "Купить Токенплан"
+    const label = inactive ? "Активировать Токенплан"
       : "Осталось на неделю " + week + ", на месяц " + month;
     if (panel.getAttribute("aria-label") === label && line.firstChild) return;
     panel.setAttribute("aria-label", label);
@@ -20747,8 +20747,9 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             white-space: inherit;
           }
           #${rootId} .tokenplan-buy:hover, #${rootId} .tokenplan-buy:focus-visible { text-decoration: underline; }
-          @container tokenplan-slot (width < 155px) {
-            #${rootId} .tokenplan-buy { font-size: min(12px, 12cqi); line-height: inherit; }
+          @container tokenplan-slot (width < 186px) {
+            #${rootId} [data-panel="request"] .codex-usage-hud-line:has(.tokenplan-buy) { line-height: 15px; }
+            #${rootId} .tokenplan-buy { white-space: normal; font-size: min(12px, 11cqi); }
           }
           #${rootId} .tokenplan-divider { margin-inline: .22em; }
           #${rootId} .tokenplan-metric > span { font-variant-numeric: tabular-nums; }
