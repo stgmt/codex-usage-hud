@@ -34,7 +34,7 @@ def test_old_renderer_cannot_check_download_or_launch_an_installer(action):
     assert 'Tokenplan' in result['message']
 
 
-def test_production_session_has_no_background_updater():
+def test_production_session_has_no_standalone_hud_updater():
     assert production_runtime_services().update_manager_factory() is None
 
 
@@ -65,3 +65,41 @@ def test_launch_permission_is_single_use(monkeypatch, tmp_path):
     assert not pending.exists() and pending.with_suffix('.claimed').exists()
     monkeypatch.setenv('TOKENPLAN_HUD_LAUNCH', ticket)
     assert not daemon_runtime.claim_plugin_launch()
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows packaged runtime")
+def test_only_installed_hud_can_request_a_signed_plugin_update(tmp_path, monkeypatch):
+    from codex_usage_hud import tokenplan_auth as auth
+    from threading import Event
+
+    home = tmp_path / "home"
+    root = tmp_path / "Programs" / "TokenplanCodex"
+    hud = home / "tokenplan" / "hud" / "codex-hud.exe"
+    cli = root / "plugins" / "codex-desktop-tokenplan" / "dist" / "cli.js"
+    node = root / "runtime" / "node.exe"
+    for file in (node, cli, hud):
+        file.parent.mkdir(parents=True)
+        file.touch()
+    monkeypatch.setenv("CODEX_HOME", str(home))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("NODE_OPTIONS", "do-not-inherit")
+    monkeypatch.setenv("TOKENPLAN_API_KEY", "do-not-inherit")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(hud))
+    done = Event()
+    # РИСК: подменён запуск CLI, загрузку выпуска проверяет комплект Windows.
+    child = Mock(side_effect=lambda *a, **k: done.set())
+    monkeypatch.setattr(auth.subprocess, "run", child)
+    monkeypatch.setenv("TOKENPLAN_NO_UPDATE_CHECK", "1")
+    auth.start_release_check()
+    child.assert_not_called()
+    monkeypatch.delenv("TOKENPLAN_NO_UPDATE_CHECK")
+    auth.start_release_check()
+    assert done.wait(3)
+    args = child.call_args
+    assert args.args[0] == [str(node), str(cli), "auto-update"]
+    assert args.kwargs["shell"] is False
+    assert "do-not-inherit" not in args.kwargs["env"].values()
+    assert args.kwargs["env"]["CODEX_HOME"] == str(home)
+    monkeypatch.setattr(sys, "executable", str(cli))
+    auth._check_release()
+    child.assert_called_once()

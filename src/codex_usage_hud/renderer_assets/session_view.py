@@ -2141,27 +2141,39 @@ TEXT = r"""
       : "Осталось на неделю " + week + ", на месяц " + month;
     renderTokenplanMenu(panel, line, usage, label, activation, disconnected);
     // The label stays the same when a login button becomes a plan link.
-    if (line.dataset.activation === activation && panel.getAttribute("aria-label") === label && line.firstChild) return;
+    if (line.dataset.activation === activation && panel.getAttribute("aria-label") === label && line.firstChild) {
+      fitTokenplanInline(panel);
+      return;
+    }
     line.dataset.activation = activation;
     panel.setAttribute("aria-label", label);
+    const updateLine = (...nodes) => {
+      line.replaceChildren(...nodes);
+      fitTokenplanInline(panel);
+    };
     if (disconnected && !activation) {
-      line.textContent = label;
+      updateLine(label);
       return;
     }
-    if (activation === "login") {
-      const login = document.createElement("button");
-      login.type = "button";
-      login.className = "tokenplan-buy";
-      login.textContent = label;
-      login.title = "Войти в Токенплан";
-      login.onclick = e => submitTokenplanSession(panel, e, "tokenplanLogin");
-      line.replaceChildren(login);
-      return;
-    }
-    if (inactive) {
-      const link = tokenplanActivationLink(label);
-      link.className = "tokenplan-buy";
-      line.replaceChildren(link);
+    const caption = (full, short) => {
+      const text = document.createElement("span");
+      const tail = document.createElement("span");
+      tail.className = "tokenplan-tail";
+      tail.textContent = full.slice(short.length);
+      text.append(short, tail);
+      return text;
+    };
+    if (activation) {
+      const control = inactive ? tokenplanActivationLink(label) : document.createElement("button");
+      control.className = "tokenplan-buy";
+      control.title = label;
+      control.setAttribute("aria-label", label);
+      control.replaceChildren(caption(label, "Активировать"));
+      if (!inactive) {
+        control.type = "button";
+        control.onclick = e => submitTokenplanSession(panel, e, "tokenplanLogin");
+      }
+      updateLine(control);
       return;
     }
     const metric = (name, value) => {
@@ -2170,13 +2182,46 @@ TEXT = r"""
       const amount = document.createElement("span");
       amount.textContent = value;
       if (value === "0%") item.dataset.exhausted = "true";
-      item.append(name + " ", amount);
+      item.append(caption(name, name[0]), " ", amount);
       return item;
     };
     const divider = document.createElement("span");
     divider.className = "tokenplan-divider";
     divider.textContent = " · ";
-    line.replaceChildren(metric("week", week), divider, metric("mo", month));
+    updateLine(metric("week", week), divider, metric("mo", month));
+  }
+
+  // Keep the host's type size. A change of model, zoom, side panel or
+  // account can change how much the actual label occupies in the footer.
+  function fitTokenplanInline(panel) {
+    const line = panel.querySelector('[data-field="requestLine"]');
+    if (!line?.firstChild || !panel.clientWidth) return;
+    const main = line.parentElement;
+    const gear = main.querySelector(".tokenplan-gear");
+    const style = getComputedStyle(main);
+    const signature = JSON.stringify([panel.clientWidth, line.textContent, line.dataset.activation,
+      Boolean(gear), style.font, style.letterSpacing]);
+    if (panel.tpFitSignature === signature) return;
+    panel.tpFitSignature = signature;
+    const crowded = () => line.scrollWidth > line.clientWidth || main.scrollWidth > main.clientWidth;
+    panel.dataset.tpFit = "full";
+    if (crowded()) {
+      panel.dataset.tpFit = "short";
+      if (gear && crowded()) {
+        if (line.contains(document.activeElement)) gear.focus({preventScroll: true});
+        panel.dataset.tpFit = "menu";
+      }
+    }
+    if (panel.dataset.tpFit === "short") line.title = panel.getAttribute("aria-label");
+    else line.removeAttribute("title");
+    const menu = panel.querySelector(".tokenplan-menu");
+    if (gear && menu?.matches(":popover-open")) positionTokenplanMenu(gear, menu);
+  }
+
+  function positionTokenplanMenu(gear, menu) {
+    const rect = gear.getBoundingClientRect();
+    menu.style.left = Math.max(6, Math.min(innerWidth - menu.offsetWidth - 6, rect.right - menu.offsetWidth)) + "px";
+    menu.style.top = (rect.top >= menu.offsetHeight + 8 ? rect.top - menu.offsetHeight - 6 : rect.bottom + 6) + "px";
   }
   function tokenplanActivationLink(label) {
     const link = document.createElement("a");
@@ -2281,10 +2326,8 @@ TEXT = r"""
           menu.hidePopover();
           return;
         }
-        const rect = gear.getBoundingClientRect();
         menu.showPopover({source: gear});
-        menu.style.left = Math.max(6, Math.min(innerWidth - menu.offsetWidth - 6, rect.right - menu.offsetWidth)) + "px";
-        menu.style.top = (rect.top >= menu.offsetHeight + 8 ? rect.top - menu.offsetHeight - 6 : rect.bottom + 6) + "px";
+        positionTokenplanMenu(gear, menu);
         if (!item.disabled) item.focus({preventScroll: true});
       };
       menu.onkeydown = e => {
@@ -3104,6 +3147,7 @@ TEXT = r"""
       install,
       apply,
       dispose,
+      fitTokenplanInline,
       cancelNumericAnimation,
       configureCopy,
       copyHudText,

@@ -1,6 +1,8 @@
 from playwright.sync_api import sync_playwright
 
 from codex_usage_hud.renderer_bundle import read_renderer_template
+from codex_usage_hud.renderer_catalog import renderer_hud_script_with_model_catalog
+from codex_usage_hud.renderer_payloads import payload_domains
 
 
 def test_pill_disappears_in_settings_and_returns_with_composer():
@@ -108,24 +110,143 @@ def test_footer_aligns_before_model_and_preserves_both_values_in_narrow_slots():
             panel = page.locator("[data-panel]")
             left = page.locator("#left").bounding_box()
             model = page.locator("#model").bounding_box()
-            for data, parts in [
-                (_usage(12, 38), ["week 76%", "mo 62%"]),
-                (_usage(100, 100), ["week 0%", "mo 0%"]),
-                (_usage(.1, .2), ["week 99%", "mo 99%"]),
-                ({"error": "Нет подписки"}, ["Активировать Токенплан"]),
-                ({}, ["week —", "mo —"]),
+            page.evaluate("""() => {
+                window.settingsCommandBindingName = "bridge";
+                window.ctx = {bindings: {available: () => true}};
+            }""")
+            for data, full, short in [
+                (_usage(12, 38), "week 76% · mo 62%", "w 76% · m 62%"),
+                (_usage(0, 0), "week 100% · mo 100%", "w 100% · m 100%"),
+                (_usage(50, 99.9), "week 0% · mo <1%", "w 0% · m <1%"),
+                ({"error": "Нет подписки"}, "Активировать Токенплан", "Активировать"),
+                ({}, "week — · mo —", "w — · m —"),
             ]:
-                main = _show(page, data)
-                for width in (375, 240, 190, 154, 144, 130, 120, 95, 72, 64, 54, 375):
-                    panel.evaluate('(n,w) => n.style.width=w+"px"', width)
+                main = _show(page, dict(data, authState="signedIn", sessionKey="a", canLogout=True))
+                for width in (375, 240, 190, 180, 175, 172, 171, 160, 154, 144, 130, 120, 95, 72, 64, 54, 32, 375):
+                    panel.evaluate('(n,w) => { n.style.width=w+"px"; fitTokenplanInline(n) }', width)
                     info = (theme, width, main.inner_text())
-                    assert all(p in main.inner_text() for p in parts), info
+                    assert main.inner_text() in (full, short, ""), info
+                    if width >= 240:
+                        assert main.inner_text() == full, info
+                    if width >= 160:
+                        assert main.inner_text(), info
+                    if width <= 64:
+                        assert main.inner_text() == "", info
                     box = main.bounding_box()
                     assert box["x"] > left["x"] + left["width"], info
                     assert abs(box["x"]+box["width"]-model["x"]+16) <= 1, info
                     assert box["width"] <= width and box["height"] <= 32, info
                     for node in [main, main.locator('[data-field=requestLine]')]:
                         assert node.evaluate('n=>n.scrollWidth<=n.clientWidth && n.scrollHeight<=n.clientHeight'), info
+            page.close()
+        browser.close()
+
+
+def test_native_inline_controls_follow_model_text_and_live_footer_width():
+    # РИСК: действующий HUD в Chromium на макете строки Codex. Размеры
+    # кнопок задаёт тест, реальные привязки и обработчики берём из bundle.
+    script = renderer_hud_script_with_model_catalog([], template=read_renderer_template())
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        for theme in ("light", "dark"):
+            page = browser.new_page(viewport={"width": 570, "height": 360}, color_scheme=theme)
+            page.set_default_timeout(3000)
+            page.route("**/*", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body="""
+              <main class="_ComposerLayoutRoot_test">
+                <div class="ProseMirror" contenteditable="true"></div>
+                <div class="composer-footer">
+                  <button>+</button><button id="permissions">⛉</button>
+                  <button id="model"><span class="truncate whitespace-nowrap">GPT-6.3 Astra Extra High</span></button>
+                  <button>♩</button><button id="send">↑</button>
+                </div>
+              </main>"""))
+            page.goto("http://127.0.0.1/")
+            page.add_style_tag(content="""
+              * {box-sizing:border-box}
+              body {color:#e0e0e0; background:#19191b; font:500 14px/20px "Segoe UI"; letter-spacing:.1px}
+              main {height:122px; position:fixed; left:1px; right:1px; bottom:18px;
+                    border-radius:26px; padding:12px; background:#353535}
+              .ProseMirror {height:65px}
+              .composer-footer {display:flex; align-items:center}
+              button {width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center;
+                      font:inherit; letter-spacing:inherit; color:inherit; padding:0; border:none;
+                      background:none; white-space:nowrap}
+              a:hover {text-decoration:underline}
+              #permissions {width:36px}
+              #model {margin-left:auto; width:201px}
+              #send {margin-left:4px}
+              @media (prefers-color-scheme:light) {body{color:#222;background:#fafafa} main{background:#eee}}
+            """)
+            page.evaluate("() => {window.commands=[]; window.codexUsageHudSettingsCommand=msg=>commands.push(JSON.parse(msg))}")
+            page.add_script_tag(content=script)
+            panel = page.locator('[data-panel="request"]')
+            gear = panel.get_by_role("button", name="Настройки Токенплана")
+            line = panel.locator('[data-field="requestLine"]')
+            model = page.locator("#model")
+            title = "Активировать Токенплан"
+            active = dict(authState="signedIn", sessionKey="a", canLogout=True)
+
+            def update(data):
+                domains = payload_domains({"theme": {"variant": theme}, "tokenplan": data})
+                assert page.evaluate("d => window.__codexUsageHudUpdate({payloadDomains: d})", domains)
+
+            def wait_slot(width):
+                page.wait_for_function(
+                    "w => document.querySelector('[data-panel=request]')?.clientWidth === w", arg=width,
+                )
+
+            def assert_aligned():
+                # The native caption, text and icon must share one centre and font.
+                style = """n => {const s=getComputedStyle(n); return [s.fontFamily,s.fontSize,
+                    s.fontWeight,s.lineHeight,s.letterSpacing,s.color,s.textDecorationLine]}"""
+                native = model.locator("span")
+                caption = native.bounding_box()
+                for el in [line, gear, gear.locator("svg")]:
+                    rect = el.bounding_box()
+                    assert abs(rect["y"] + rect["height"]/2 - caption["y"] - caption["height"]/2) <= 1
+                    assert rect["x"] + rect["width"] <= model.bounding_box()["x"]
+                    assert rect["x"] >= page.locator("#permissions").bounding_box()["x"] + 36
+                assert line.evaluate(style) == native.evaluate(style)
+                assert line.evaluate("n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight")
+                assert line.bounding_box()["x"] + line.bounding_box()["width"] <= gear.bounding_box()["x"]
+                assert gear.bounding_box()["width"] == gear.bounding_box()["height"] == 28
+                assert gear.locator("svg").bounding_box()["width"] == 16
+
+            update(dict(active, error="Нет подписки"))
+            link = line.get_by_role("link", name=title)
+            for width in (175, 160, 169, 171, 172, 179, 180, 320, 175):
+                page.set_viewport_size({"width": 395 + width, "height": 360})
+                wait_slot(width)
+                assert link.inner_text() == (title if width == 320 else "Активировать")
+                assert link.get_attribute("title") == title
+                assert link.get_attribute("href") == "https://tokenplan.aipomogator.ru/#plans"
+                assert_aligned()
+            link.hover()
+            assert link.evaluate("n => getComputedStyle(n).textDecorationLine") == "none"
+            page.wait_for_function("() => getComputedStyle(document.querySelector('.tokenplan-buy')).backgroundColor !== 'rgba(0, 0, 0, 0)'")
+            gear.focus()
+            page.keyboard.press("Shift+Tab")
+            assert link.evaluate("n => n.matches(':focus-visible') && getComputedStyle(n).outlineStyle !== 'none'")
+            page.keyboard.press("Tab")
+            assert gear.evaluate("n => n.matches(':focus-visible') && getComputedStyle(n).outlineStyle !== 'none'")
+            # A longer model label reduces the gap without a window resize.
+            model.evaluate("""m => {m.style.width='311px';m.firstChild.textContent='Tokenplan · DeepSeek V4.1 Flash 1214 High'}""")
+            wait_slot(65)
+            assert not line.is_visible()
+            gear.click()
+            assert panel.get_by_role("menu").get_by_role("link", name=title).is_visible()
+            page.keyboard.press("Escape")
+            model.evaluate("""m => {m.style.width='201px';m.firstChild.textContent='GPT-6.3 Astra Extra High'}""")
+            wait_slot(175)
+            update(dict(active, **_usage(12, 38)))
+            assert line.inner_text() in ("week 76% · mo 62%", "w 76% · m 62%")
+            assert_aligned()
+            update(dict(authState="signedOut", sessionKey="b", canLogout=False))
+            login = line.get_by_role("button", name=title)
+            assert login.inner_text() == "Активировать"
+            assert_aligned()
+            login.press("Enter")
+            assert page.evaluate("commands.map(c=>c.action)") == ["tokenplanLogin"]
             page.close()
         browser.close()
 
