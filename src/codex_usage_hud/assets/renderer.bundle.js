@@ -20905,8 +20905,11 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           ))) #${rootId} [data-panel="request"] {
             display: none !important;
           }
-          #${rootId} [data-panel="request"] {
+          #${rootId} .codex-usage-hud-panel[data-panel="request"] {
             background: transparent !important;
+            /* Keep the native foreground live across theme transitions, even
+               when the composer does not move and no usage update arrives. */
+            color: var(--color-text-foreground, inherit);
             min-width: 0 !important;
             backdrop-filter: none;
           }
@@ -20943,7 +20946,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
             padding: 0;
             border: 0;
             background: transparent;
-            color: var(--tp-ink, var(--codex-usage-hud-text, inherit));
+            color: inherit;
             font-family: var(--tp-family, system-ui);
             font-size: var(--tp-size, 13px);
             font-weight: var(--tp-weight, 400);
@@ -28809,12 +28812,9 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
           );
         const label = trigger?.querySelector("span.truncate.whitespace-nowrap") || trigger || composer;
         const style = getComputedStyle(label);
-        // The picker's effort caption may be translucent. Use the native
-        // editor foreground for an actionable control, even on a light theme.
-        const ink = getComputedStyle(composer.querySelector(".ProseMirror") || composer).color;
         for (const [name, value] of Object.entries({
           family: style.fontFamily, size: style.fontSize, weight: style.fontWeight,
-          height: style.lineHeight, spacing: style.letterSpacing, ink,
+          height: style.lineHeight, spacing: style.letterSpacing,
         })) {
           const key = "--tp-" + name;
           if (panel.style.getPropertyValue(key) !== value) panel.style.setProperty(key, value);

@@ -287,12 +287,14 @@ class DesktopWorkOverlay:
             else {}
         )
         now = self._clock.monotonic()
-        if next_payload == self._rest_reminder:
+        if not next_payload and not self._rest_reminder:
+            return False
+        if not self._runtime_available():
             if not next_payload:
-                return False
-            if not self._runtime_available():
-                self._report_unavailable_once(self._unavailable_reason)
-                return False
+                self._rest_reminder = {}
+            self._report_unavailable_once(self._unavailable_reason)
+            return False
+        if next_payload == self._rest_reminder:
             self._ensure_helper_healthy(now)
             process = self._process
             if process is not None and process.poll() is not None:
@@ -310,9 +312,6 @@ class DesktopWorkOverlay:
             and self._system_notice is None
         ):
             self._stop_runtime(permanent=False)
-            return False
-        if not self._runtime_available():
-            self._report_unavailable_once(self._unavailable_reason)
             return False
         self._ensure_helper_healthy(now)
         payload_items = list(self._last_payload_items or [])
@@ -336,6 +335,10 @@ class DesktopWorkOverlay:
         """Publish a notice without replacing session bubbles."""
         if self._closed:
             return False
+        # A failed publication must not arm a refresh of nonexistent state.
+        if not self._runtime_available():
+            self._report_unavailable_once(self._unavailable_reason)
+            return False
         if not related_request_id:
             self._system_action = None
         self._system_notice = {
@@ -348,9 +351,6 @@ class DesktopWorkOverlay:
             "instanceId": uuid.uuid4().hex,
             "relatedRequestId": related_request_id,
         }
-        if not self._runtime_available():
-            self._report_unavailable_once(self._unavailable_reason)
-            return False
         now = self._clock.monotonic()
         self._ensure_helper_healthy(now)
         payload_items = list(self._last_payload_items or [])
@@ -587,10 +587,13 @@ class DesktopWorkOverlay:
             return
         now = self._clock.monotonic()
         self._ensure_helper_healthy(now)
-        if now - self._last_state_write_at < WORK_OVERLAY_KEEPALIVE_SECONDS:
+        # None means no state was published (or it was torn down). An empty
+        # list is valid for a notice with no session bubbles.
+        items = self._last_payload_items
+        if items is None or now - self._last_state_write_at < WORK_OVERLAY_KEEPALIVE_SECONDS:
             return
         self._write_state(
-            self._last_payload_items,
+            items,
             theme=self._last_theme_payload,
             close=False,
         )
