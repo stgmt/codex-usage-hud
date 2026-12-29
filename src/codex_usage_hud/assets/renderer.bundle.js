@@ -4790,7 +4790,7 @@ searchDraft: String(_sessionCleanupFilterSnapshot.search || ""),
   }
   function tokenplanActivationLink(label) {
     const link = document.createElement("a");
-    link.href = "https://tokenplan.aipomogator.ru/dashboard/overview#billing";
+    link.href = "https://tokenplan.aipomogator.ru/#plans";
     link.rel = "noopener noreferrer";
     link.target = "_blank";
     link.textContent = label;

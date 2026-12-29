@@ -148,7 +148,7 @@ def test_no_stale_usage_or_action_after_identity_switch():
             assert main.inner_text() == expected
             link = main.locator("a")
             if expected == "Активировать Токенплан":
-                assert link.get_attribute("href") == "https://tokenplan.aipomogator.ru/dashboard/overview#billing"
+                assert link.get_attribute("href") == "https://tokenplan.aipomogator.ru/#plans"
                 link.click(trial=True, timeout=1500)
             else:
                 assert link.count() == 0
@@ -184,7 +184,9 @@ def test_account_menu_dispatch_and_identity_change():
                     gear.click(timeout=2000)
                     assert menu.get_by_role("menuitem").inner_text() == action
                     if data.get("error"):
-                        assert menu.get_by_role("link").inner_text() == "Активировать Токенплан"
+                        link = menu.get_by_role("link")
+                        assert link.inner_text() == "Активировать Токенплан"
+                        assert link.get_attribute("href") == "https://tokenplan.aipomogator.ru/#plans"
                     if data is active:
                         assert "100%" in menu.inner_text()
                     assert menu.evaluate("m => [...m.children].every(c => !c.offsetWidth || parseFloat(getComputedStyle(c).fontSize) >= 12)")
@@ -242,7 +244,7 @@ def test_account_menu_dispatch_and_identity_change():
                 assert main.inner_text() == "Активировать Токенплан"
                 gear.click()
                 if state["canLogout"]:
-                    assert main.get_by_role("link").get_attribute("href") == "https://tokenplan.aipomogator.ru/dashboard/overview#billing"
+                    assert main.get_by_role("link").get_attribute("href") == "https://tokenplan.aipomogator.ru/#plans"
                     assert main.locator("button.tokenplan-buy").count() == 0
                     assert menu.locator("a").count() == 1
                 else:
