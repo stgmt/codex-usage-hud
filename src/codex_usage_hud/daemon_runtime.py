@@ -26,6 +26,7 @@ from .instance_lock import HudAlreadyRunningError, HudInstanceLock, HudMutexBusy
 from .runtime_diagnostics import append_renderer_diagnostic, attach_cli_logger_to_daemon_log
 from .session_activity import WindowsSessionLockMonitor
 from .windows_tray import ShutdownCoordinator, create_windows_tray
+from .windows_login import release_login_instance
 
 
 DEFAULT_DAEMON_STARTUP_WAIT = "wait"
@@ -154,8 +155,16 @@ def daemon_startup_decision(
     args: argparse.Namespace,
     manager: object,
 ) -> DaemonStartupDecision:
-    del args
     snapshot = manager.snapshot()
+    if snapshot.found and getattr(args, "open_desktop", False) and sys.platform == "win32":
+        if len(snapshot.pids) == 1 and release_login_instance(snapshot.pids[0]):
+            append_renderer_diagnostic("desktop_login_exit_requested")
+        # A request can be refused, or another window may already be starting.
+        snapshot = manager.snapshot()
+        if snapshot.found:
+            # Use normal activation for an existing app, including tray and
+            # minimized windows. Never restart an interactive session.
+            launch_codex_app(debugger=False)
     if snapshot.found:
         return DaemonStartupDecision(
             DEFAULT_DAEMON_STARTUP_WAIT,
@@ -508,6 +517,10 @@ def run_daemon(
     tray_factory = services.create_tray or create_windows_tray
     try:
         with services.lock_factory(), ExitStack() as lifetime:
+            if "TOKENPLAN_HUD_LAUNCH" in os.environ:
+                # The installer only starts the daemon. A background update
+                # must never act on the Desktop session as a user shortcut.
+                args = _clone_args(args, open_desktop=False)
             if not claim_plugin_launch():
                 return 2
             lifetime.enter_context(_tray_lifetime(tray_factory, shutdown))
@@ -786,6 +799,8 @@ def run_daemon(
             return 2
         try:
             if manager.snapshot().found:
+                if getattr(args, "open_desktop", False) and sys.platform == "win32":
+                    launch_codex_app(debugger=False)
                 return 0
             if services.select_launch_port:
                 services.select_launch_port()

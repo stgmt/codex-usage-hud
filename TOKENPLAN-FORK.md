@@ -19,6 +19,11 @@ Codex plugin, not as a separate product.
   attaches the panel in the background. Keep existing chats open. Show no
   standalone loading, retry or restart windows and no startup overlay in the
   composer. When the current process exits, watch for the next launch.
+- Only the installed Start menu shortcut requests Desktop activation. For a
+  windowless Store login task in its first five minutes, verify the user, session, package, shell,
+  arguments and startup state before asking Windows for a graceful exit.
+  Never force an exit. Check again before launching with the panel. Keep an
+  existing interactive session open, including minimized windows.
 - Renderer injection transport (CDP publish/apply of the payload snapshot).
 - Single-line status and Tokenplan account gear in the composer footer. The gear opens
   the account menu. The activation button starts device sign-in directly when
