@@ -35,6 +35,18 @@ $shell = Get-Process -Id $row.ParentProcessId
 $delta = ($app.StartTime.ToUniversalTime() - $shell.StartTime.ToUniversalTime()).TotalSeconds
 if ($shell.SessionId -ne $session -or $shell.Path -ne "$env:SystemRoot\System32\sihost.exe" -or
     $delta -lt 0 -or $delta -gt 90) {exit 1}
+# A session the user sent back to the tray can have the same PID and no
+# visible windows. Require Desktop's own hidden renderer observations since
+# launch. Never return log contents. Missing, rolled or ambiguous logs veto.
+$folder = Join-Path $env:LOCALAPPDATA ('Packages\' + $pkg.PackageFamilyName + '\LocalCache\Local\Codex\Logs\' + $app.StartTime.ToString('yyyy\\MM\\dd'))
+$files = @(Get-ChildItem -LiteralPath $folder -File -Filter "codex-desktop-*-$id-t0-*.log" |
+    Where-Object { $_.CreationTimeUtc -ge $app.StartTime.ToUniversalTime() })
+if ($files.Count -ne 1 -or $files[0].Name -notmatch '-t0-i1-\d{6}-0\.log$' -or
+    $files[0].Length -gt 4194304 -or ($files[0].Attributes -band [IO.FileAttributes]::ReparsePoint)) {exit 1}
+$history = Get-Content -LiteralPath $files[0].FullName -Raw
+if ($history -notmatch '\brendererWindowVisible=false\b' -or
+    $history -notmatch '\brendererWindowFocused=false\b' -or
+    $history -match '\b(rendererWindowVisible|rendererWindowFocused|windowFocused)=(?!false\b)') {exit 1}
 $app = Get-Process -Id $id
 if ($app.StartTime.ToFileTimeUtc() -ne $stamp -or $app.MainWindowHandle -ne 0) {exit 1}
 $stamp

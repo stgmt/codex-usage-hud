@@ -57,6 +57,28 @@ def test_shortcut_rechecks_desktop(monkeypatch, shortcut, before, after, request
     assert show.call_args_list == ([call(debugger=False)] if activate else [])
 
 
+@pytest.mark.parametrize("accepted", [False, True])
+def test_retry_after_second_scan_never_requests_another_exit(monkeypatch, accepted):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.delenv("TOKENPLAN_HUD_LAUNCH", raising=False)
+    args = build_parser().parse_args(["--daemon", "--open-desktop"])
+    services = Mock()
+    services.lock_factory.return_value = nullcontext()
+    manager = services.manager_factory.return_value
+    same = ProcessSnapshot(True, (95,))
+    manager.snapshot.side_effect = [same, daemon.ProcessListenerError("scan"), same]
+    services.startup_decision = daemon.daemon_startup_decision
+    request, activate = Mock(return_value=accepted), Mock()
+    monkeypatch.setattr(daemon, "release_login_instance", request)
+    monkeypatch.setattr(daemon, "launch_codex_app", activate)
+    monkeypatch.setattr(daemon, "append_renderer_diagnostic", Mock())
+    manager.wait_for_codex.side_effect = KeyboardInterrupt
+    assert daemon.run_daemon(args, services=services) == 130
+    request.assert_called_once_with(95)
+    activate.assert_called_once_with(debugger=False)
+    services.launch.assert_not_called()
+
+
 @pytest.mark.parametrize("stamp", [None, 0, OSError(), subprocess.TimeoutExpired("audit", 10)])
 def test_missing_identity_never_requests_exit(monkeypatch, stamp):
     monkeypatch.setattr(sys, "platform", "win32")
@@ -106,6 +128,10 @@ def test_only_hidden_store_login_returns_identity():
     $shell = @{ Path="$env:SystemRoot\System32\sihost.exe"; StartTime=[datetime]::Now.AddSeconds(-15); SessionId=1 }
     $rowData = @{ ParentProcessId=22; ExecutablePath=$path; CommandLine=('"' + $path + '" ') }
     function Get-AppxPackage { @{PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';InstallLocation='C:\Store'} }
+    $log = @{CreationTimeUtc=[datetime]::UtcNow;Length=100;FullName='fixture';Name='codex-desktop-start-95-t0-i1-131411-0.log';Attributes=0}
+    $events = 'rendererWindowVisible=false rendererWindowFocused=false'
+    function Get-ChildItem { $log }
+    function Get-Content { $events }
     function Get-ItemProperty { @{State=$state} }
     function Get-CimInstance { $rowData }
     function Invoke-CimMethod { @{ReturnValue=0;Sid=$sid} }
@@ -118,6 +144,9 @@ def test_only_hidden_store_login_returns_identity():
         r"$root.Path='C:\fake\ChatGPT.exe'", "$shell.Path='other.exe'",
         "$shell.StartTime=[datetime]::Now.AddMinutes(-4)",
         "$root.StartTime=[datetime]::Now.AddMinutes(-6); $shell.StartTime=$root.StartTime",
+        "$events='rendererWindowVisible=true ' + $events", "$events+=' windowFocused=true'",
+        "$events=''", "$log.Name='rolled-1.log'", "$log=@($log,$log)",
+        "$log.CreationTimeUtc=[datetime]::UtcNow.AddDays(-1)",
     ):
         result = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", cases + change + login._LOGIN],

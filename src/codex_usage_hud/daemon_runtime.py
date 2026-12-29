@@ -157,10 +157,13 @@ def daemon_startup_decision(
 ) -> DaemonStartupDecision:
     snapshot = manager.snapshot()
     if snapshot.found and getattr(args, "open_desktop", False) and sys.platform == "win32":
-        if len(snapshot.pids) == 1 and release_login_instance(snapshot.pids[0]):
-            append_renderer_diagnostic("desktop_login_exit_requested")
-        # A request can be refused, or another window may already be starting.
-        snapshot = manager.snapshot()
+        if not getattr(args, "_checked_login", False):
+            # A failed second scan retries the startup decision. Never retry
+            # the exit request, including after a refusal or a PID change.
+            args._checked_login = True
+            if len(snapshot.pids) == 1 and release_login_instance(snapshot.pids[0]):
+                append_renderer_diagnostic("desktop_login_exit_requested")
+            snapshot = manager.snapshot()
         if snapshot.found:
             # Use normal activation for an existing app, including tray and
             # minimized windows. Never restart an interactive session.

@@ -21,7 +21,9 @@ Codex plugin, not as a separate product.
   composer. When the current process exits, watch for the next launch.
 - Only the installed Start menu shortcut requests Desktop activation. For a
   windowless Store login task in its first five minutes, verify the user, session, package, shell,
-  arguments and startup state before asking Windows for a graceful exit.
+  arguments and startup state. Require the current local Desktop log to show
+  only hidden, unfocused renderer windows before requesting a graceful exit.
+  Missing, rotated or inconclusive history permits activation only.
   Never force an exit. Check again before launching with the panel. Keep an
   existing interactive session open, including minimized windows.
 - Renderer injection transport (CDP publish/apply of the payload snapshot).
