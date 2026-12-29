@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import base64
+import ctypes
 import math
 import os
 from pathlib import Path
 import queue
+import re
 import secrets
 import subprocess
 import threading
@@ -14,6 +16,7 @@ import time
 
 from . import tokenplan_auth
 from .daemon import ProcessListenerError
+from .instance_lock import HudAlreadyRunningError
 
 _PLANS = "https://tokenplan.aipomogator.ru/#plans"
 _ACTIVATE = "Активировать Токенплан"
@@ -80,12 +83,12 @@ def _events(stream, events):
         events.put(None)
 
 
-def _present(pid, shutdown, session):
+def _present(pid, stamp, shutdown, session):
     executable = Path(__file__).with_name("ComposerPanel.exe")
     events = queue.Queue()
     pending = threading.Event()
     with subprocess.Popen(
-        [str(executable), str(pid)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        [str(executable), str(pid), str(stamp)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, text=True, encoding="ascii",
         creationflags=subprocess.CREATE_NO_WINDOW,
     ) as child:
@@ -130,44 +133,60 @@ def _present(pid, shutdown, session):
                 child.terminate()
 
 
+def _same_process(pid, stamp):
+    """Match the Windows creation FILETIME acquired by the installed adapter."""
+    api = ctypes.WinDLL("kernel32", winmode=0x800)
+    api.OpenProcess.restype = ctypes.c_void_p
+    handle = ctypes.c_void_p(api.OpenProcess(0x1000, False, pid))
+    if not handle:
+        return False
+    try:
+        times = [ctypes.c_ulonglong() for _ in range(4)]
+        ok = api.GetProcessTimes(handle, *(ctypes.byref(t) for t in times))
+        status = ctypes.c_uint()
+        return bool(ok and times[0].value == stamp and api.GetExitCodeProcess(
+            handle, ctypes.byref(status)) and status.value == 259)
+    finally:
+        api.CloseHandle(handle)
+
+
 def watch_desktop(manager, shutdown, services, *, installer):
-    """Only a claimed setup ticket can open Desktop. Worker starts only observe."""
-    session = tokenplan_auth.TokenplanSession()
-    checked_pid = None
-    awaiting_launch = False
-    delay = 0.25
-    while not shutdown.is_requested():
+    """Setup opens the app. Only the registered adapter can attach a profile."""
+    if installer:
         try:
-            snapshot = manager.snapshot()
-        except ProcessListenerError:
-            if shutdown.wait(delay):
-                break
-            delay = min(5, delay * 2)
-            continue
-        if installer and not snapshot.found:
-            if not services.launch(debugger=False):
-                return 2
-            awaiting_launch = True
-        installer = False
-        # A later Desktop can use a different CODEX_HOME, even for the same
-        # Windows user. It must qualify through its own app-server adapter.
-        if checked_pid is not None and snapshot.pids != (checked_pid,):
-            return 0
-        if (not snapshot.found and not awaiting_launch) or len(snapshot.pids) > 1:
-            return 0
-        if len(snapshot.pids) == 1:
-            pid = snapshot.pids[0]
-            awaiting_launch = False
-            if pid != checked_pid:
+            if manager.snapshot().found:
+                return 0
+            return 0 if services.launch(debugger=False) else 2
+        except (OSError, ProcessListenerError):
+            return 2
+    target = os.environ.get("TOKENPLAN_DESKTOP_OWNER", "")
+    if not re.fullmatch(r"[1-9]\d{0,9}:[1-9]\d{0,17}", target):
+        return 2
+    pid, stamp = map(int, target.split(":"))
+    if pid > 0x7fffffff:
+        return 2
+    # The preceding observer may still be waiting for its last usage read.
+    # A new worker retries the mutex only for its own original instance.
+    until = time.monotonic() + 16
+    while _same_process(pid, stamp) and not shutdown.is_requested():
+        try:
+            with services.lock_factory():
+                if not _same_process(pid, stamp):
+                    return 0
+                session = tokenplan_auth.TokenplanSession()
                 tokenplan_auth.start_release_check()
                 services.append_diagnostic("desktop_panel_observed", primary_pid=pid)
-                checked_pid = pid
                 delay = 0.25
-            try:
-                _present(pid, shutdown, session)
-            except OSError:
-                services.append_diagnostic("desktop_panel_unavailable")
-        if shutdown.wait(delay):
-            break
-        delay = min(3, 2 * delay)
+                while _same_process(pid, stamp) and not shutdown.is_requested():
+                    try:
+                        _present(pid, stamp, shutdown, session)
+                    except OSError:
+                        services.append_diagnostic("desktop_panel_unavailable")
+                    if not _same_process(pid, stamp) or shutdown.wait(delay):
+                        break
+                    delay = min(3, 2 * delay)
+                return 0
+        except HudAlreadyRunningError:
+            if time.monotonic() >= until or shutdown.wait(0.25):
+                break
     return 0

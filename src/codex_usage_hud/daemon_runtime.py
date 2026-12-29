@@ -474,6 +474,12 @@ def run_daemon(
     manager = services.manager_factory(poll_ms=args.daemon_poll_ms)
     shutdown = ShutdownCoordinator()
     _configure_manager_shutdown(manager, shutdown)
+    if getattr(args, "native_panel", False):
+        from .native_panel import watch_desktop
+        installer = "TOKENPLAN_HUD_LAUNCH" in os.environ
+        if not claim_plugin_launch():
+            return 2
+        return watch_desktop(manager, shutdown, services, installer=installer)
     listener_delay = 1.0
 
     def stop_after_listener_error() -> bool:
@@ -508,12 +514,8 @@ def run_daemon(
     tray_factory = services.create_tray or create_windows_tray
     try:
         with services.lock_factory(), ExitStack() as lifetime:
-            installer = "TOKENPLAN_HUD_LAUNCH" in os.environ
             if not claim_plugin_launch():
                 return 2
-            if getattr(args, "native_panel", False):
-                from .native_panel import watch_desktop
-                return watch_desktop(manager, shutdown, services, installer=installer)
             lifetime.enter_context(_tray_lifetime(tray_factory, shutdown))
             if services.activate_providers is not None:
                 services.activate_providers()
@@ -787,8 +789,6 @@ def run_daemon(
         # A Desktop worker can start while setup already owns the panel.
         if "TOKENPLAN_HUD_LAUNCH" in os.environ:
             return 2
-        if getattr(args, "native_panel", False):
-            return 0
         try:
             if manager.snapshot().found:
                 return 0
