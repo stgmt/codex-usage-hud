@@ -1,6 +1,7 @@
 // Owned Windows control for an unmodified Store installation of Codex.
 // The host validates Desktop and sends display data, never credentials.
 using System;
+using System.ComponentModel;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -24,6 +25,8 @@ internal sealed class ComposerPanel : Form
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    static extern int GetPackageFamilyName(IntPtr process, ref uint length, StringBuilder family);
 
     [StructLayout(LayoutKind.Sequential)]
     struct Box { public int Left, Top, Right, Bottom; }
@@ -48,6 +51,19 @@ internal sealed class ComposerPanel : Form
     IntPtr owner;
     string[] state;
     bool compact;
+    ClickIntent pressed;
+
+    internal sealed class ClickIntent {
+        public readonly string Nonce, ActionName;
+        readonly IntPtr host;
+        readonly Rectangle position;
+        public ClickIntent(string nonce, string action, IntPtr owner, Rectangle bounds) {
+            Nonce = nonce; ActionName = action; host = owner; position = bounds;
+        }
+        public bool Matches(string current, IntPtr window, Rectangle bounds) {
+            return Nonce == current && host == window && position == bounds;
+        }
+    }
 
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams {
@@ -80,7 +96,15 @@ internal sealed class ComposerPanel : Form
         gear.AccessibleName = "Настройки Токенплана";
         gear.Cursor = Cursors.Hand;
         gear.Click += delegate { ShowMenu(); };
-        label.Click += delegate { if (state[2] != "-") Send(state[2]); };
+        label.MouseDown += delegate(object sender, MouseEventArgs e) {
+            pressed = e.Button == MouseButtons.Left && state != null && state[2] != "-"
+                ? new ClickIntent(state[0], state[2], owner, Bounds) : null;
+        };
+        label.MouseUp += delegate(object sender, MouseEventArgs e) {
+            var intent = pressed;
+            pressed = null;
+            if (e.Button == MouseButtons.Left && label.ClientRectangle.Contains(e.Location)) Send(intent);
+        };
         menu.ShowImageMargin = false;
         menu.ShowCheckMargin = false;
         menu.DropShadowEnabled = true;
@@ -160,19 +184,23 @@ internal sealed class ComposerPanel : Form
 
     IntPtr panelHandle, menuHandle;
     void HidePanel() {
+        pressed = null;
         if (menu.Visible) menu.Close();
         if (Visible) Hide();
     }
 
     void UpdatePlacement() {
-        if (desktop.HasExited || stopping) { Application.ExitThread(); return; }
+        try {
+            if (desktop.HasExited || stopping) { Application.ExitThread(); return; }
+        } catch (InvalidOperationException) { Application.ExitThread(); return; }
+          catch (Win32Exception) { Application.ExitThread(); return; }
         var s = slot;
         var fg = GetForegroundWindow();
         Box frame;
         if (s == null || state == null || !IsDesktop(s.Owner) ||
             (fg != s.Owner && fg != panelHandle && fg != menuHandle) ||
             !GetWindowRect(s.Owner, out frame) || !frame.Equals(s.Frame) ||
-            (!menu.Visible && clock.ElapsedMilliseconds - s.Updated > 1800)) {
+            clock.ElapsedMilliseconds - s.Updated > 1800) {
             HidePanel();
             return;
         }
@@ -193,7 +221,7 @@ internal sealed class ComposerPanel : Form
         Color fgColor = dark ? Color.FromArgb(241,241,241) : Color.FromArgb(38,38,38);
         Color hot = dark ? Color.FromArgb(69,69,69) : Color.FromArgb(237,237,237);
         BackColor = bg;
-        int fontSize = Math.Max(9, (int)Math.Round(height*0.41));
+        int fontSize = Math.Max(9, (int)Math.Round(height*0.44));
         SetFont(label, "Segoe UI", fontSize);
         SetFont(gear, "Segoe MDL2 Assets", (float)(height * 0.46));
         int size = height * 7 / 8;
@@ -205,7 +233,11 @@ internal sealed class ComposerPanel : Form
         compact = w + size > area.Width;
         if (compact) w = 0;
         var bounds = new Rectangle(area.Right-size-w, area.Y+(height-size)/2, size+w, size);
-        if (Bounds != bounds) Bounds = bounds;
+        if (Bounds != bounds) {
+            pressed = null;
+            if (menu.Visible) menu.Close();
+            Bounds = bounds;
+        }
         label.Visible = !compact;
         label.Text = text;
         label.AccessibleName = state[1];
@@ -234,24 +266,35 @@ internal sealed class ComposerPanel : Form
         if (old.Unit == GraphicsUnit.Pixel) old.Dispose();
     }
 
-    void Send(string action) {
-        if (!Visible || !IsDesktop(owner) || state == null) return;
-        Console.WriteLine(state[0] + " " + action);
+    void Send(ClickIntent intent) {
+        var s = slot;
+        Box frame;
+        if (intent == null || !Visible || !IsDesktop(owner) || state == null ||
+            !intent.Matches(state[0],owner,Bounds) || s == null || s.Owner != owner ||
+            !GetWindowRect(owner, out frame) || !s.Frame.Equals(frame)) return;
+        Console.WriteLine(intent.Nonce + " " + intent.ActionName);
         Console.Out.Flush();
     }
 
     void ShowMenu() {
         if (state == null || !IsDesktop(owner)) return;
-        menu.Items.Clear();
+        while (menu.Items.Count != 0) {
+            var item = menu.Items[0];
+            menu.Items.RemoveAt(0);
+            item.Dispose();
+        }
         menu.Font = label.Font;
         menu.Items.Add(new ToolStripLabel("Токенплан"));
-        if (compact || (state[4] != "" && state[2] != "-"))
+        if (compact || state[4] != "")
             menu.Items.Add(new ToolStripLabel(state[4] == "" ? state[1] : state[4]));
-        if (state[2] == "billing" && compact)
-            menu.Items.Add("Активировать Токенплан", null, delegate { Send("billing"); });
+        if (state[2] == "billing" && compact) {
+            var activate = new ClickIntent(state[0], "billing", owner, Bounds);
+            menu.Items.Add("Активировать Токенплан", null, delegate { Send(activate); });
+        }
         if (state[3] != "-") {
+            var account = new ClickIntent(state[0], state[3], owner, Bounds);
             menu.Items.Add(state[3] == "logout" ? "Выйти из Токенплана" : "Войти в Токенплан",
-                null, delegate { Send(state[3]); });
+                null, delegate { Send(account); });
         }
         foreach (ToolStripItem item in menu.Items) {
             item.Padding = new Padding(12, 6, 12, 6);
@@ -284,9 +327,13 @@ internal sealed class ComposerPanel : Form
                 var fields = Encoding.UTF8.GetString(Convert.FromBase64String(line)).Split('\t');
                 if (fields.Length != 5) break;
                 BeginInvoke((Action)delegate {
-                    if (state == null || state[0] != fields[0]) menu.Close();
+                    if (state == null || state[0] != fields[0]) {
+                        pressed = null;
+                        menu.Close();
+                    }
                     state = fields;
-                    hint.SetToolTip(gear, fields[1]);
+                    UpdatePlacement();
+                    hint.SetToolTip(gear, fields[4] == "" ? fields[1] : fields[4]);
                     hint.SetToolTip(label, fields[4] == "" ? fields[1] : fields[4]);
                 });
             }
@@ -300,7 +347,21 @@ internal sealed class ComposerPanel : Form
         if (args.Length != 1 || !int.TryParse(args[0], out pid) || pid <= 0) return 2;
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         Application.EnableVisualStyles();
-        using (var process = Process.GetProcessById(pid))
+        try {
+            using (var process = Process.GetProcessById(pid)) {
+                var family = new StringBuilder(256);
+                uint size = (uint)family.Capacity;
+                if (process.HasExited || GetPackageFamilyName(process.Handle, ref size, family) != 0 ||
+                    family.ToString() != "OpenAI.Codex_2p2nqsd0c76g0") return 0;
+                Run(process);
+            }
+        } catch (ArgumentException) { return 0; }
+          catch (InvalidOperationException) { return 0; }
+          catch (Win32Exception) { return 0; }
+        return 0;
+    }
+
+    static void Run(Process process) {
         using (var panel = new ComposerPanel(process)) {
             panel.panelHandle = panel.Handle;
             panel.menuHandle = panel.menu.Handle;
@@ -309,6 +370,5 @@ internal sealed class ComposerPanel : Form
             Application.Run();
             panel.stopping = true;
         }
-        return 0;
     }
 }

@@ -59,8 +59,11 @@ def dispatch(request, nonce, snapshot, session, refresh):
     if action not in presentation(snapshot)[1:3]:
         return
     if action == "billing":
-        os.startfile(_PLANS)
-        return
+        try:
+            os.startfile(_PLANS)
+            return ""
+        except OSError:
+            return "Не удалось открыть тарифы. Повторите попытку."
     session.submit({
         "action": "tokenplanLogout" if action == "logout" else "tokenplanLogin",
         "sessionKey": snapshot["sessionKey"],
@@ -87,13 +90,16 @@ def _present(pid, shutdown, session):
         creationflags=subprocess.CREATE_NO_WINDOW,
     ) as child:
         threading.Thread(target=_events, args=(child.stdout, events), daemon=True).start()
-        previous, deadline = None, 0.0
+        previous, deadline, billing_after = None, 0.0, 0.0
+        error, error_until = "", 0.0
         try:
             while not shutdown.is_requested() and child.poll() is None:
                 if pending.is_set() or time.monotonic() >= deadline:
                     pending.clear()
                     snapshot = session.snapshot()
                     fields = presentation(snapshot)
+                    if error and time.monotonic() < error_until and fields[1] == "billing":
+                        fields = ("Открыть тарифы ещё раз", fields[1], fields[2], error)
                     revision = snapshot.get("sessionKey"), fields
                     if revision != previous:
                         nonce = secrets.token_hex(16)
@@ -108,7 +114,13 @@ def _present(pid, shutdown, session):
                     continue
                 if request is None:
                     break
-                dispatch(request, nonce, snapshot, session, pending.set)
+                if request == nonce + " billing" and time.monotonic() < billing_after:
+                    continue
+                result = dispatch(request, nonce, snapshot, session, pending.set)
+                if result is not None:
+                    billing_after = time.monotonic() + 1.5
+                    error, error_until = result, time.monotonic() + 15
+                    pending.set()
         finally:
             try:
                 child.stdin.close()

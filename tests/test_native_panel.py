@@ -50,6 +50,9 @@ def test_activation_dispatches_only_the_current_action(logged_in):
             panel.dispatch("new billing", "new", state, session, refresh)
             open_plan.assert_called_once_with("https://tokenplan.aipomogator.ru/#plans")
             assert not session.mock_calls
+            open_plan.side_effect = OSError("private")
+            failure = panel.dispatch("new billing", "new", state, session, refresh)
+            assert "Не удалось открыть тарифы" in failure and "private" not in failure
         action = "logout" if logged_in else "login"
         panel.dispatch("new "+action, "new", state, session, refresh)
         args, callback = session.submit.call_args.args
@@ -114,6 +117,11 @@ using System;
 using System.Drawing;
 class Check {
     static int Main() {
+        var box = new Rectangle(165,550,262,32);
+        var press = new ComposerPanel.ClickIntent("n1", "login", (IntPtr)1, box);
+        if (press.Matches("n2", (IntPtr)1, box) || press.Matches("n1", (IntPtr)2, box) ||
+            press.Matches("n1", (IntPtr)1, Rectangle.Empty) ||
+            !press.Matches("n1", (IntPtr)1, box) || press.ActionName != "login") return 4;
         foreach (var size in new[]{24,32,40,48,64}) {
             for (int space = 0; space <= 800; space++) {
                 var model = new Rectangle(420,420,210,size);
@@ -135,3 +143,9 @@ class Check {
                       for name in ("UIAutomationClient", "UIAutomationTypes", "WindowsBase")],
                     str(source), str(check)], check=True)
     subprocess.run([str(target)], check=True, timeout=15)
+    helper = tmp_path / "ComposerPanel.exe"
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    from build_exe import build_composer_panel
+    build_composer_panel(helper)
+    for pid in (os.getpid(), 2147483647):
+        subprocess.run([str(helper), str(pid)], check=True, timeout=10)
