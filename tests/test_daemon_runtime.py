@@ -81,6 +81,57 @@ def test_hud_session_restarts_once_then_attaches() -> None:
     assert renderer.call_args_list[1].kwargs["launched_codex"] is True
 
 
+def test_process_audit_retries_preserve_cold_launch_and_daemon(monkeypatch) -> None:
+    # РИСК: ошибка опроса и запуск приложения имитируются, переходы службы настоящие.
+    failed = daemon_runtime.ProcessListenerError("Windows Codex process query failed")
+    manager = SimpleNamespace(
+        snapshot=MagicMock(side_effect=[failed, SimpleNamespace(found=False)]),
+        wait_for_codex=MagicMock(side_effect=[failed, failed, None]),
+    )
+    shutdown = daemon_runtime.ShutdownCoordinator()
+    wait = MagicMock(return_value=False)
+    monkeypatch.setattr(daemon_runtime, "ShutdownCoordinator", lambda: shutdown)
+    monkeypatch.setattr(shutdown, "wait", wait)
+    services = daemon_runtime.DaemonServices(
+        manager_factory=lambda **_kwargs: manager,
+        lock_factory=MagicMock(return_value=MagicMock()),
+        configure_logging=MagicMock(), attach_logger=MagicMock(), hide_console=MagicMock(),
+        create_tray=MagicMock(), create_loading=MagicMock(), launch=MagicMock(return_value=True),
+        run_renderer=MagicMock(return_value=0), run_hud=MagicMock(return_value=20),
+        restart_codex=MagicMock(), select_launch_port=MagicMock(return_value=9229),
+    )
+    args = SimpleNamespace(daemon_poll_ms=500, no_startup_prompt=True)
+    assert daemon_runtime.run_daemon(args, services=services) == 0
+    services.run_hud.assert_not_called()
+    services.launch.assert_called_once_with(debugger=True)
+    services.select_launch_port.assert_called_once()
+    services.run_renderer.assert_called_once()
+    options = services.run_renderer.call_args.kwargs
+    assert options["daemon_manager"] is manager and options["launched_codex"]
+    assert options["shutdown_coordinator"] is shutdown
+    assert [call.args[0] for call in wait.call_args_list] == [1, 1, 2]
+    services.create_loading.assert_not_called()
+    services.restart_codex.assert_not_called()
+
+
+def test_shutdown_interrupts_failed_process_audit_without_launch(monkeypatch) -> None:
+    manager = SimpleNamespace(snapshot=MagicMock(side_effect=daemon_runtime.ProcessListenerError("timeout")))
+    shutdown = daemon_runtime.ShutdownCoordinator()
+    monkeypatch.setattr(daemon_runtime, "ShutdownCoordinator", lambda: shutdown)
+    monkeypatch.setattr(shutdown, "wait", MagicMock(return_value=True))
+    services = daemon_runtime.DaemonServices(
+        manager_factory=lambda **_kwargs: manager,
+        lock_factory=MagicMock(return_value=MagicMock()),
+        configure_logging=MagicMock(), attach_logger=MagicMock(), hide_console=MagicMock(),
+        create_tray=MagicMock(), launch=MagicMock(), run_renderer=MagicMock(),
+        run_hud=MagicMock(return_value=20),
+    )
+    assert daemon_runtime.run_daemon(SimpleNamespace(daemon_poll_ms=500), services=services) == 0
+    services.launch.assert_not_called()
+    services.run_renderer.assert_not_called()
+    services.run_hud.assert_not_called()
+
+
 def test_launched_codex_retries_initial_renderer_attach_before_restart() -> None:
     manager = SimpleNamespace(
         wait_for_codex=MagicMock(),
@@ -119,6 +170,9 @@ def test_launched_codex_retries_initial_renderer_attach_before_restart() -> None
     assert result == 0
     assert renderer.call_count == 2
     assert manager.wait_for_codex.call_count == 2
+    launch.assert_called_once_with(debugger=True)
+    services.create_loading.assert_not_called()
+    assert all(call.kwargs["loading_feedback"] is None for call in renderer.call_args_list)
     restart.assert_not_called()
 
 

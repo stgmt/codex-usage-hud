@@ -2182,13 +2182,13 @@ TEXT = r"""
       const amount = document.createElement("span");
       amount.textContent = value;
       if (value === "0%") item.dataset.exhausted = "true";
-      item.append(caption(name, name[0]), " ", amount);
+      item.append(caption(name, name[0]), ". ", amount);
       return item;
     };
     const divider = document.createElement("span");
     divider.className = "tokenplan-divider";
     divider.textContent = " · ";
-    updateLine(metric("week", week), divider, metric("mo", month));
+    updateLine(metric("нед", week), divider, metric("мес", month));
   }
 
   // Keep the host's type size. A change of model, zoom, side panel or

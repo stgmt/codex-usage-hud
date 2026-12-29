@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = PROJECT_ROOT / "src"
@@ -266,10 +269,22 @@ class DaemonStateMachineTests(unittest.TestCase):
         self.assertEqual(manager.state, DaemonState.EXITING)
 
 
-def test_windows_listener_tracks_main_across_residual_helpers(monkeypatch) -> None:
-    from codex_usage_hud import codex_app_runtime as app
+@pytest.mark.skipif(sys.platform != "win32", reason="Native Windows process query")
+def test_windows_root_query_uses_only_limited_access_and_closes_the_handle(monkeypatch) -> None:
+    listener = WindowsProcessListener()
+    open_process = MagicMock(wraps=listener.kernel32.OpenProcess)
+    close_handle = MagicMock(wraps=listener.kernel32.CloseHandle)
+    monkeypatch.setattr(listener.kernel32, "OpenProcess", open_process)
+    monkeypatch.setattr(listener.kernel32, "CloseHandle", close_handle)
 
-    rows = [(11, 22), (22, 99)]  # Toolhelp can enumerate the helper first.
+    command = listener._root_command_line(os.getpid())
+    assert command and "pytest" in command.casefold()
+    open_process.assert_called_once_with(0x1000, False, os.getpid())
+    close_handle.assert_called_once()
+
+
+def _windows_listener_for_rows(rows):
+    # РИСК: снимок Toolhelp имитируется. Проверяем фильтрацию PID в службе.
     cursor = [0]
 
     def write_entry(pointer) -> bool:
@@ -298,16 +313,78 @@ def test_windows_listener_tracks_main_across_residual_helpers(monkeypatch) -> No
         Process32FirstW=first, Process32NextW=next_entry,
         CloseHandle=MagicMock(),
     )
+    return listener
+
+
+@pytest.mark.parametrize("with_codex", [False, True])
+def test_windows_listener_ignores_standalone_chatgpt_before_command_query(monkeypatch, with_codex):
+    from codex_usage_hud import codex_app_runtime as app
+
+    rows = [(41, 5)] + ([(42, 5)] if with_codex else [])
+    listener = _windows_listener_for_rows(rows)
+    paths = {
+        41: "C:/Program Files/WindowsApps/OpenAI.ChatGPT_1.2/app/ChatGPT.exe",
+        42: "C:/Program Files/WindowsApps/OpenAI.Codex_1.2/app/ChatGPT.exe",
+    }
+    listener._process_image_path = MagicMock(side_effect=paths.__getitem__)
+    listener._root_command_line = MagicMock(return_value="ChatGPT.exe")
+    audit = MagicMock(return_value=[])
+    monkeypatch.setattr(app, "audited_running_codex_desktop_processes", audit)
+
+    snapshot = listener.snapshot()
+    assert snapshot.pids == ((42,) if with_codex else ())
+    assert snapshot.found is with_codex
+    assert listener._main_process_cache[41] is False
+    if with_codex:
+        listener._root_command_line.assert_called_once_with(42)
+    else:
+        listener._root_command_line.assert_not_called()
+    audit.assert_not_called()
+
+
+@pytest.mark.parametrize("replacement", ["OpenAI.ChatGPT_1.2", "OpenAI.Codex_2.0"])
+def test_windows_listener_rejects_replaced_root_after_command_query(monkeypatch, replacement):
+    from codex_usage_hud import codex_app_runtime as app
+
+    listener = _windows_listener_for_rows([(41, 5)])
+    listener._process_image_path = MagicMock(side_effect=[
+        "C:/Program Files/WindowsApps/OpenAI.Codex_1.2/app/ChatGPT.exe",
+        f"C:/Program Files/WindowsApps/{replacement}/app/ChatGPT.exe",
+    ])
+    listener._root_command_line = MagicMock(return_value="ChatGPT.exe")
+    audit = MagicMock(return_value=[])
+    monkeypatch.setattr(app, "audited_running_codex_desktop_processes", audit)
+
+    assert not listener.snapshot().found
+    listener._root_command_line.assert_called_once_with(41)
+    assert listener._main_process_cache[41] is False
+    audit.assert_not_called()
+
+
+@pytest.mark.parametrize("native", [True, False])
+def test_windows_listener_tracks_main_across_residual_helpers(monkeypatch, native) -> None:
+    from codex_usage_hud import codex_app_runtime as app
+
+    rows = [(11, 22), (22, 99)]  # Toolhelp can enumerate the helper first.
+    listener = _windows_listener_for_rows(rows)
     main = app.CodexDesktopProcess(22, "ChatGPT.exe", "C:/Codex/ChatGPT.exe", "ChatGPT.exe")
     helper = app.CodexDesktopProcess(11, "ChatGPT.exe", "C:/Codex/ChatGPT.exe",
                                   "ChatGPT.exe --type=renderer --remote-debugging-port=59629")
     new_main = app.CodexDesktopProcess(33, "ChatGPT.exe", "C:/Codex/ChatGPT.exe", "ChatGPT.exe")
+    # РИСК: снимок Toolhelp и ответы Windows подменены. На быстром пути
+    # PowerShell не должен запускаться, даже если его запуск завис бы.
+    commands = {p.pid: p.command_line for p in (main, helper, new_main)}
+    listener._root_command_line = MagicMock(side_effect=lambda pid: commands[pid] if native else "")
+    listener._process_image_path = MagicMock(return_value=main.executable_path)
     audit = MagicMock(return_value=[helper, main])
+    if native:
+        audit.side_effect = RuntimeError("Windows Codex process query failed")
     monkeypatch.setattr(app, "audited_running_codex_desktop_processes", audit)
 
     assert listener.snapshot().pids == (22,)
     assert listener.snapshot().pids == (22,)
-    assert audit.call_count == 1  # No repeat CIM query for an unchanged root.
+    assert listener._root_command_line.call_count == 1  # No repeat query for an unchanged root.
+    assert audit.call_count == (0 if native else 1)
 
     rows[:] = [(11, 22)]
     audit.return_value = [helper]
@@ -316,7 +393,7 @@ def test_windows_listener_tracks_main_across_residual_helpers(monkeypatch) -> No
     rows[:] = [(11, 22), (33, 99)]
     audit.return_value = [helper, new_main]
     assert listener.snapshot().pids == (33,)
-    assert audit.call_count == 3
+    assert audit.call_count == (0 if native else 3)
     assert listener.kernel32.CloseHandle.call_count == 4
 
 

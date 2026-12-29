@@ -210,8 +210,6 @@ def test_daemon_uses_automatic_restart_callback_for_observed_relaunch() -> None:
 
 def test_observed_relaunch_reuses_overlay_and_skips_new_loading_card() -> None:
     manager = SimpleNamespace(wait_for_codex=MagicMock(), poll_seconds=0.0)
-    loading = MagicMock()
-    loading.start.return_value = loading
     overlay = SimpleNamespace(
         show_system_notice=MagicMock(return_value=True),
         close=MagicMock(),
@@ -238,7 +236,7 @@ def test_observed_relaunch_reuses_overlay_and_skips_new_loading_card() -> None:
                 daemon_runtime.DEFAULT_DAEMON_STARTUP_WAIT,
             )
         ),
-        create_loading=MagicMock(return_value=loading),
+        create_loading=MagicMock(),
         run_renderer=renderer,
         run_hud=run_hud,
         automatic_restart_codex=automatic_restart,
@@ -254,13 +252,12 @@ def test_observed_relaunch_reuses_overlay_and_skips_new_loading_card() -> None:
         message=daemon_runtime.RENDERER_RECOVERY_NOTICE_MESSAGE,
     )
     automatic_restart.assert_called_once_with()
-    assert services.create_loading.call_count == 1
+    services.create_loading.assert_not_called()
     assert renderer.call_args.kwargs["seamless_recovery"] is True
 
 
 def test_manual_renderer_restart_reuses_overlay_for_restart_progress() -> None:
     manager = SimpleNamespace(wait_for_codex=MagicMock(), poll_seconds=0.0)
-    loading = MagicMock()
     overlay = SimpleNamespace(
         show_system_notice=MagicMock(return_value=True),
         close=MagicMock(),
@@ -285,7 +282,7 @@ def test_manual_renderer_restart_reuses_overlay_for_restart_progress() -> None:
                 daemon_runtime.DEFAULT_DAEMON_STARTUP_WAIT,
             )
         ),
-        create_loading=MagicMock(return_value=loading),
+        create_loading=MagicMock(),
         run_renderer=renderer,
         run_hud=run_hud,
         restart_codex=restart,
@@ -301,8 +298,7 @@ def test_manual_renderer_restart_reuses_overlay_for_restart_progress() -> None:
         message=daemon_runtime.RENDERER_RESTART_NOTICE_MESSAGE,
     )
     restart.assert_called_once_with()
-    assert services.create_loading.call_count == 1
-    loading.start.assert_called_once_with()
+    services.create_loading.assert_not_called()
     overlay.close.assert_called_once_with()
 
 

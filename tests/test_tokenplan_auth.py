@@ -294,3 +294,119 @@ def test_cli_failures_are_safe_and_allow_retry(account, monkeypatch, error):
     assert result["authState"] == "error" and not result["canLogout"]
     assert result["authMessage"] and "private-path" not in json.dumps(result)
     assert first["sessionKey"] != result["sessionKey"]
+
+
+@pytest.mark.parametrize(("exit_code", "hint"), [
+    (1, "подтвердить выход"), (7, "временно недоступен"), (8, "файлы"),
+])
+def test_logout_specific_failures_are_reported_without_repeating_the_command(
+    account, monkeypatch, caplog, exit_code, hint,
+):
+    _login(account)
+    monkeypatch.setattr(auth, "_confirm_logout", lambda: True)
+    child = Mock(return_value=exit_code)
+    monkeypatch.setattr(auth, "_run_cli", child)
+    status = _wait_for(_command("tokenplanLogout", _status()))
+    child.assert_called_once()
+    assert status["canLogout"] and hint in status["authMessage"]
+    assert f"exit={exit_code}" in caplog.text
+    for private in [str(account), "test-not-for-renderer", hashlib.sha256(account.read_bytes()).hexdigest()]:
+        assert private not in caplog.text
+
+
+@pytest.mark.parametrize("second_result", [0, 6])
+def test_logout_retries_a_transport_failure_once_with_the_same_identity(account, monkeypatch, second_result):
+    _login(account)
+    identity = auth._Identity.read()
+    confirm = Mock(return_value=True)
+    monkeypatch.setattr(auth, "_confirm_logout", confirm)
+    attempts = []
+
+    # РИСК: вместо потери соединения реальной CLI воспроизводим только её код возврата.
+    def run(action, current):
+        attempts.append((action, current))
+        if len(attempts) == 1:
+            return 6
+        if not second_result:
+            account.unlink()
+        return second_result
+
+    monkeypatch.setattr(auth, "_run_cli", run)
+    status = _wait_for(_command("tokenplanLogout", _status()))
+    confirm.assert_called_once()
+    assert attempts == [("tokenplanLogout", identity)] * 2
+    if second_result:
+        assert status["canLogout"] and "соединение" in status["authMessage"]
+    else:
+        assert status["authState"] == "signedOut" and not status["canLogout"]
+
+
+@pytest.mark.parametrize("replacement", ["new-account", "signed-out", "no-key", "login"])
+def test_transport_failure_never_repeats_a_login_or_logout_without_the_same_key(
+    account, monkeypatch, replacement,
+):
+    action = "tokenplanLogin" if replacement == "login" else "tokenplanLogout"
+    if action == "tokenplanLogout":
+        _login(account)
+        if replacement == "no-key":
+            data = json.loads(account.read_bytes())
+            account.write_text(json.dumps({**data, "api_key": "  "}), encoding="utf-8")
+    monkeypatch.setattr(auth, "_confirm_logout", lambda: True)
+
+    def run(*_):
+        if replacement == "new-account":
+            _login(account, 90)
+        elif replacement == "signed-out":
+            account.unlink()
+        return 6
+
+    child = Mock(side_effect=run)
+    monkeypatch.setattr(auth, "_run_cli", child)
+    status = _wait_for(_command(action, _status()))
+    child.assert_called_once()
+    if replacement == "new-account":
+        assert status["authState"] == "signedIn" and status["monthly"]["usedPercent"] == 90
+    if replacement == "signed-out":
+        assert status["authState"] == "signedOut"
+
+
+@pytest.mark.parametrize(("stage", "hint"), [
+    ("confirmation", "подтверждение"), ("installation", "запустить"), ("timeout", "время"),
+])
+def test_confirm_launch_and_timeout_failures_are_safe_and_distinct(account, monkeypatch, caplog, stage, hint):
+    _login(account)
+    monkeypatch.setattr(auth, "_codex_owner", Mock(side_effect=OSError("private-path")))
+    if stage != "confirmation":
+        monkeypatch.setattr(auth, "_confirm_logout", lambda: True)
+    if stage == "timeout":
+        monkeypatch.setattr(auth, "_run_cli", Mock(side_effect=subprocess.TimeoutExpired("private-path", 600)))
+    status = _wait_for(_command("tokenplanLogout", _status()))
+    assert status["canLogout"] and hint in status["authMessage"].lower()
+    assert "private-path" not in json.dumps(status) + caplog.text
+
+
+def test_renderer_refresh_failure_and_slow_confirmation_do_not_prevent_logout(account, monkeypatch, caplog):
+    _login(account)
+    request = _command("tokenplanLogout", _status())
+    done = Event()
+
+    def confirm():
+        # The age limit applies on receipt, never while Windows is waiting for Yes.
+        monkeypatch.setattr(auth, "time", SimpleNamespace(time_ns=lambda: (request["createdAt"] + 65_000) * 1_000_000))
+        return True
+
+    def refresh():
+        if not account.exists():
+            done.set()
+        raise RuntimeError("private-path")
+
+    def logout(*_):
+        account.unlink()
+        return 0
+
+    monkeypatch.setattr(auth, "_confirm_logout", confirm)
+    monkeypatch.setattr(auth, "_run_cli", logout)
+    auth.session.submit(request, refresh)
+    assert done.wait(3)
+    assert _status()["authState"] == "signedOut"
+    assert "private-path" not in caplog.text
