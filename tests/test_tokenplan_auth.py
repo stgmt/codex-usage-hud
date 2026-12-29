@@ -199,13 +199,14 @@ def test_logout_native_cancel_replay_and_account_changed_during_prompt(account, 
     _login(account)
     child = Mock()
     monkeypatch.setattr(auth, "_run_cli", child)
+    monkeypatch.setattr(auth, "_codex_owner", lambda: 412)
     prompt = Mock(return_value=7)
     monkeypatch.setattr(auth, "ctypes", SimpleNamespace(windll=SimpleNamespace(user32=SimpleNamespace(MessageBoxW=prompt))))
     old = _status()
     request = _command("tokenplanLogout", old)
     newer = _wait_for(request)
     assert newer["canLogout"] and newer["sessionKey"] != old["sessionKey"]
-    assert prompt.call_args.args[3] & 0x40000  # MB_TOPMOST
+    assert prompt.call_args.args[0] == 412  # Bound to Codex, never a hidden ownerless dialog.
     assert prompt.call_args.args[3] & 0x100  # «Нет» — ответ по умолчанию.
     # A previous nonce is stale even with a fresh ID. Reusing an accepted ID
     # with a fresh nonce must also be ignored.
