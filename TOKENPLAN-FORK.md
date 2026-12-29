@@ -15,8 +15,10 @@ Codex plugin, not as a separate product.
 
 ## Keep
 
-- Daemon/launcher: starts Codex Desktop with the fixed CDP debug port and
-  injects the renderer HUD; reconnect/restart handling.
+- The Windows launcher waits for the verified local Desktop endpoint and
+  attaches the panel in the background. Keep existing chats open. Show no
+  standalone loading, retry or restart windows and no startup overlay in the
+  composer. When the current process exits, watch for the next launch.
 - Renderer injection transport (CDP publish/apply of the payload snapshot).
 - Single-line status and Tokenplan account gear in the composer footer. The gear opens
   the account menu. The activation button starts device sign-in directly when

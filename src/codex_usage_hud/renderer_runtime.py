@@ -70,7 +70,7 @@ from .renderer_pre_refresh import (
     RendererPreRefreshExecutor,
     RendererPreRefreshPorts,
 )
-from .session_activity import WindowsSessionLockMonitor
+from .session_activity import WindowsSessionLockMonitor, windows_session_locked
 from . import active_work
 from .active_work import RendererActiveWorkPump
 from . import overlay_projection
@@ -340,12 +340,41 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
     try:
         with lock_context:
             local_loading = loading_feedback
-            try:
-                startup_plan = ports._renderer_startup_plan(
+            quiet = bool(getattr(args, "no_startup_prompt", False))
+            managed = quiet and daemon_manager is not None and shutdown_coordinator is not None
+
+            def classify():
+                return ports._renderer_startup_plan(
                     launched_codex=launched_codex,
                     observed_codex_launch=observed_codex_launch,
                     **({"update_restarted": True} if update_restarted else {}),
                 )
+
+            try:
+                startup_plan = classify()
+                # The shortcut and the resident daemon can see the same
+                # process before its local endpoint accepts connections.
+                # Reuse the normal target checks. Never restart an open chat.
+                delay = 0.5
+                while quiet and startup_plan.scenario in {
+                    ports.RENDERER_STARTUP_RESTART_REQUIRED,
+                    ports.RENDERER_STARTUP_RELAUNCH_OBSERVED,
+                    ports.RENDERER_STARTUP_UPDATE_RESTARTED,
+                } and startup_plan.port is None:
+                    if not managed:
+                        return ports.RENDERER_HUD_UNAVAILABLE
+                    if shutdown_coordinator.wait(delay):
+                        return 0
+                    if not daemon_manager.codex_is_running():
+                        return ports.DAEMON_RESTART_REQUESTED
+                    delay = min(15.0, delay * 2)
+                    if windows_session_locked():
+                        continue
+                    startup_plan = classify()
+                # The daemon owns the initial user-requested launch. If the
+                # window vanished after wait_for_codex, respect that exit.
+                if managed and startup_plan.scenario == ports.RENDERER_STARTUP_LAUNCH:
+                    return ports.DAEMON_RESTART_REQUESTED
             except (OSError, RuntimeError) as exc:
                 if local_loading is not None:
                     local_loading.close()
@@ -444,7 +473,7 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                 finally:
                     release_overlay_for_handoff()
                     resources.close()
-            cold_start_attach = bool(launched_codex or startup_plan.scenario in {ports.RENDERER_STARTUP_ATTACH_OBSERVED, ports.RENDERER_STARTUP_UPDATE_RESTARTED})
+            cold_start_attach = bool(managed or launched_codex or startup_plan.scenario in {ports.RENDERER_STARTUP_ATTACH_OBSERVED, ports.RENDERER_STARTUP_UPDATE_RESTARTED})
             renderer_cdp_timeout = ports.RENDERER_RESTART_CDP_TIMEOUT_SECONDS if cold_start_attach else ports.DAEMON_RENDERER_CDP_TIMEOUT_SECONDS if daemon_manager is not None and (not codex_was_running) else ports.RENDERER_CDP_TIMEOUT_SECONDS
             assembly = renderer_runtime_assembly.assemble_renderer_session(
                 base,
@@ -580,17 +609,19 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                 return ports.HUD_SUSPEND_FOR_SESSION_LOCK
             try:
                 wait_for_window = cold_start_attach or (sys.platform.startswith('win') and (not codex_was_running))
-                launch_if_missing = False
-                if local_loading is not None and not seamless_recovery:
-                    local_loading.update(title='Переключение на HUD' if cold_start_attach else 'Запуск HUD', message='Вывожу главное окно Codex на передний план для инжекции HUD…')
-                window_prepared, window_status, window_reason, window_hwnd = ports._prepare_codex_window_for_renderer(timeout_seconds=ports.RENDERER_WINDOW_PREPARE_TIMEOUT_SECONDS, launch_if_missing=launch_if_missing)
-                if not window_prepared:
-                    ports._LOGGER.info('renderer_hud_window_prepare_best_effort_failed status=%s hwnd=%s reason=%s', window_status, window_hwnd, window_reason)
+                if not quiet:
+                    if local_loading is not None and not seamless_recovery:
+                        local_loading.update(title='Переключение на HUD' if cold_start_attach else 'Запуск HUD', message='Вывожу главное окно Codex на передний план для инжекции HUD…')
+                    window_prepared, window_status, window_reason, window_hwnd = ports._prepare_codex_window_for_renderer(timeout_seconds=ports.RENDERER_WINDOW_PREPARE_TIMEOUT_SECONDS, launch_if_missing=False)
+                    if not window_prepared:
+                        ports._LOGGER.info('renderer_hud_window_prepare_best_effort_failed status=%s hwnd=%s reason=%s', window_status, window_hwnd, window_reason)
                 if wait_for_window:
                     if local_loading is not None and not seamless_recovery:
                         local_loading.update(title='Переключение на HUD' if cold_start_attach else 'Запуск HUD', message='Жду главное окно Codex и готовность отладочного порта…')
                     window_ready, window_status, window_reason, window_hwnd = ports._wait_for_visible_codex_window(timeout_seconds=ports.DAEMON_RENDERER_WINDOW_READY_TIMEOUT_SECONDS)
-                    if not window_ready:
+                    # A slow first window can still become available. On a
+                    # managed launch the process monitor bounds attach retries.
+                    if not window_ready and not managed:
                         if local_loading is not None:
                             local_loading.close()
                         ports._LOGGER.info('renderer_hud_window_not_ready status=%s hwnd=%s reason=%s', window_status, window_hwnd, window_reason)
@@ -616,7 +647,7 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                 # renderer. Keep the desktop loading bubble alive until a real
                 # HUD payload is acknowledged; sending startup payloads here
                 # would otherwise consume the normal client retry gate.
-                if not cold_start_attach and not seamless_recovery:
+                if not quiet and not cold_start_attach and not seamless_recovery:
                     renderer_startup_visible = startup_feedback.update(step='Шаг 1 из 4', detail='Подключились к Codex, готовлю HUD…', progress=18)
                 if renderer_startup_visible and local_loading is not None:
                     local_loading.close()
@@ -684,7 +715,7 @@ def run_renderer_hud_session(args: argparse.Namespace, *, lock_already_held: boo
                                 or ports._renderer_initial_failure_can_be_fixed_by_restart(original_error)
                                 or ports._renderer_initial_failure_can_be_fixed_by_restart(_reason)
                             )
-                    if restart_can_help:
+                    if restart_can_help and not quiet:
                         ports._append_renderer_diagnostic('initial_connect_restart_waiting_for_user', status=client.last_status, error=original_error, old_port=getattr(client, 'port', None), display_mode=display_mode, daemon_mode=daemon_manager is not None)
                         if ports._wait_for_renderer_restart_request(args, work_overlay, local_loading):
                             return ports.HUD_SWITCH_TO_RENDERER_RESTART_CODEX

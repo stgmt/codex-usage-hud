@@ -47,7 +47,7 @@ class PyInstallerCommandTests(unittest.TestCase):
         archive = package.open_embedded_archive.return_value
         archive.toc = {"codex_usage_hud." + path.stem for path in source.glob("*.py") if path.stem != "updater"}
         with patch.dict(sys.modules, {"PyInstaller.archive.readers": reader}):
-            for stale in ("renderer_event_loop", "renderer_wait", "renderer_runtime", "tokenplan_usage"):
+            for stale in ("renderer_event_loop", "renderer_wait", "renderer_runtime", "tokenplan_usage", "renderer_client", "loading_feedback"):
                 def extract(module: str):
                     name = module.rsplit(".", 1)[-1]
                     data = b"pass" if name == stale else (source / (name + ".py")).read_bytes()
@@ -118,6 +118,8 @@ class PyInstallerCommandTests(unittest.TestCase):
             self.assertIn("--hidden-import", command)
             self.assertIn("encodings.idna", command)
             self.assertNotIn("tkinter.font", command)
+            self.assertIn("tkinter", command)
+            self.assertIn("_tkinter", command)
             self.assertNotIn("PySide6", command)
             self.assertEqual(command[-1], str(entry_script))
 
