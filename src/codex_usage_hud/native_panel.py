@@ -134,6 +134,7 @@ def watch_desktop(manager, shutdown, services, *, installer):
     """Only a claimed setup ticket can open Desktop. Worker starts only observe."""
     session = tokenplan_auth.TokenplanSession()
     checked_pid = None
+    awaiting_launch = False
     delay = 0.25
     while not shutdown.is_requested():
         try:
@@ -146,9 +147,17 @@ def watch_desktop(manager, shutdown, services, *, installer):
         if installer and not snapshot.found:
             if not services.launch(debugger=False):
                 return 2
+            awaiting_launch = True
         installer = False
+        # A later Desktop can use a different CODEX_HOME, even for the same
+        # Windows user. It must qualify through its own app-server adapter.
+        if checked_pid is not None and snapshot.pids != (checked_pid,):
+            return 0
+        if (not snapshot.found and not awaiting_launch) or len(snapshot.pids) > 1:
+            return 0
         if len(snapshot.pids) == 1:
             pid = snapshot.pids[0]
+            awaiting_launch = False
             if pid != checked_pid:
                 tokenplan_auth.start_release_check()
                 services.append_diagnostic("desktop_panel_observed", primary_pid=pid)

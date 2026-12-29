@@ -16,7 +16,9 @@ users open their existing Codex application, including from the taskbar.
 
 - The Windows installer starts the ordinary Desktop application once. On
   later launches its configured app-server adapter starts the same panel in
-  observation mode. It never opens or closes Desktop. The Windows control
+  observation mode for one Desktop process. Another launch must validate
+  its own profile before showing account information. An observer never
+  opens or closes Desktop. The Windows control
   uses UI Automation button geometry to fit the free space in the composer.
   Keep the control owned by the active Codex window. Hide on uncertain layout,
   focus loss, minimize and exit. Never show a separate startup or retry prompt.

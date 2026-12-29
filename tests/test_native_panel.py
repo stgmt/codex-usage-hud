@@ -62,6 +62,7 @@ def test_activation_dispatches_only_the_current_action(logged_in):
 
 @pytest.mark.parametrize("installer,initial,expected", [
     (True, (), True), (False, (), False), (True, (98,), False), (False, (98,), False),
+    (False, (98, 99), False),
 ])
 def test_only_setup_can_open_an_absent_desktop(monkeypatch, installer, initial, expected):
     services, manager, shutdown = Mock(), Mock(), Mock()
@@ -80,8 +81,23 @@ def test_only_setup_can_open_an_absent_desktop(monkeypatch, installer, initial, 
     else:
         services.launch.assert_not_called()
     services.restart_codex.assert_not_called()
-    assert [c.args[0] for c in show.call_args_list] == [*initial, 98, 99]
-    assert update.call_count == 2
+    expected_pids = [98, 98] if initial == (98,) else [98] if installer else []
+    assert [c.args[0] for c in show.call_args_list] == expected_pids
+    assert update.call_count == int(bool(expected_pids))
+
+
+def test_desktop_exit_releases_the_observer_before_another_profile(monkeypatch):
+    manager, shutdown, services = Mock(), Mock(), Mock()
+    manager.snapshot.side_effect = [
+        ProcessSnapshot(True, (91,)), ProcessSnapshot(False), ProcessSnapshot(True, (93,))]
+    shutdown.is_requested.return_value = False
+    shutdown.wait.return_value = False
+    show = Mock()
+    monkeypatch.setattr(panel, "_present", show)
+    monkeypatch.setattr(panel.tokenplan_auth, "start_release_check", Mock())
+    assert panel.watch_desktop(manager, shutdown, services, installer=False) == 0
+    assert [c.args[0] for c in show.call_args_list] == [91]
+    services.launch.assert_not_called()
 
 
 @pytest.mark.parametrize("ticket", [True, False])
