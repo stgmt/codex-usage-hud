@@ -26,7 +26,6 @@ from .instance_lock import HudAlreadyRunningError, HudInstanceLock, HudMutexBusy
 from .runtime_diagnostics import append_renderer_diagnostic, attach_cli_logger_to_daemon_log
 from .session_activity import WindowsSessionLockMonitor
 from .windows_tray import ShutdownCoordinator, create_windows_tray
-from .windows_login import release_login_instance
 
 
 DEFAULT_DAEMON_STARTUP_WAIT = "wait"
@@ -155,19 +154,8 @@ def daemon_startup_decision(
     args: argparse.Namespace,
     manager: object,
 ) -> DaemonStartupDecision:
+    del args
     snapshot = manager.snapshot()
-    if snapshot.found and getattr(args, "open_desktop", False) and sys.platform == "win32":
-        if not getattr(args, "_checked_login", False):
-            # A failed second scan retries the startup decision. Never retry
-            # the exit request, including after a refusal or a PID change.
-            args._checked_login = True
-            if len(snapshot.pids) == 1 and release_login_instance(snapshot.pids[0]):
-                append_renderer_diagnostic("desktop_login_exit_requested")
-            snapshot = manager.snapshot()
-        if snapshot.found:
-            # Use normal activation for an existing app, including tray and
-            # minimized windows. Never restart an interactive session.
-            launch_codex_app(debugger=False)
     if snapshot.found:
         return DaemonStartupDecision(
             DEFAULT_DAEMON_STARTUP_WAIT,
@@ -520,12 +508,12 @@ def run_daemon(
     tray_factory = services.create_tray or create_windows_tray
     try:
         with services.lock_factory(), ExitStack() as lifetime:
-            if "TOKENPLAN_HUD_LAUNCH" in os.environ:
-                # The installer only starts the daemon. A background update
-                # must never act on the Desktop session as a user shortcut.
-                args = _clone_args(args, open_desktop=False)
+            installer = "TOKENPLAN_HUD_LAUNCH" in os.environ
             if not claim_plugin_launch():
                 return 2
+            if getattr(args, "native_panel", False):
+                from .native_panel import watch_desktop
+                return watch_desktop(manager, shutdown, services, installer=installer)
             lifetime.enter_context(_tray_lifetime(tray_factory, shutdown))
             if services.activate_providers is not None:
                 services.activate_providers()
@@ -796,14 +784,13 @@ def run_daemon(
                 _close_overlay_handoff(overlay_handoff)
                 return exit_code
     except HudMutexBusyError:
-        # A Start menu launch can arrive while the first daemon is waiting
-        # for Desktop to return. The installer must still claim its own ticket.
+        # A Desktop worker can start while setup already owns the panel.
         if "TOKENPLAN_HUD_LAUNCH" in os.environ:
             return 2
+        if getattr(args, "native_panel", False):
+            return 0
         try:
             if manager.snapshot().found:
-                if getattr(args, "open_desktop", False) and sys.platform == "win32":
-                    launch_codex_app(debugger=False)
                 return 0
             if services.select_launch_port:
                 services.select_launch_port()

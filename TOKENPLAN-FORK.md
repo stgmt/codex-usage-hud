@@ -9,29 +9,23 @@ DEC-CODEX-HUD-FORK, T-CDTP-16/17/18).
 
 ## Goal
 
-Keep the upstream renderer-injection technology (CDP launch of Codex Desktop +
-injected pill). Cut everything else. The fork ships **inside** the Tokenplan
-Codex plugin, not as a separate product.
+Ship the subscription panel **inside** the Tokenplan Codex plugin. Windows
+users open their existing Codex application, including from the taskbar.
 
 ## Keep
 
-- The Windows launcher waits for the verified local Desktop endpoint and
-  attaches the panel in the background. Keep existing chats open. Show no
-  standalone loading, retry or restart windows and no startup overlay in the
-  composer. When the current process exits, watch for the next launch.
-- Only the installed Start menu shortcut requests Desktop activation. For a
-  windowless Store login task in its first five minutes, verify the user, session, package, shell,
-  arguments and startup state. Require the current local Desktop log to show
-  only hidden, unfocused renderer windows before requesting a graceful exit.
-  Missing, rotated or inconclusive history permits activation only.
-  Never force an exit. Check again before launching with the panel. Keep an
-  existing interactive session open, including minimized windows.
-- Renderer injection transport (CDP publish/apply of the payload snapshot).
+- The Windows installer starts the ordinary Desktop application once. On
+  later launches its configured app-server adapter starts the same panel in
+  observation mode. It never opens or closes Desktop. The Windows control
+  uses UI Automation button geometry to fit the free space in the composer.
+  Keep the control owned by the active Codex window. Hide on uncertain layout,
+  focus loss, minimize and exit. Never show a separate startup or retry prompt.
+  Preserve existing chats and minimized windows.
 - Single-line status and Tokenplan account gear in the composer footer. The gear opens
   the account menu. The activation button starts device sign-in directly when
   signed out and links to plan selection when signed in without a subscription.
-  A trusted click sends login/logout over
-  the settings binding. The Windows host confirms logout before invoking the CLI.
+  A click sends an action bound to the displayed session through a private pipe.
+  The Windows host confirms logout before invoking the CLI.
   Session credentials never enter the renderer.
 - Fit one line at the model picker's font size. At narrow widths shorten the
   activation label or show the action in the gear menu. Keep the full
@@ -73,9 +67,9 @@ Codex plugin, not as a separate product.
 - Track upstream tags of `fengbuming/codex-usage-hud`; rebase the minimal
   RU + collector + strip patches onto each release.
 - Regenerate the renderer bundle, run `tools/run_validation.py`.
-- Build: `tools/build_exe.py` (PyInstaller) + `tools/build_installer.py`
-  (Inno Setup 6). Re-test injection on new Codex Desktop builds (DOM/CDP
-  breakage is the main upstream churn).
+- Build with `tools/build_exe.py` (Windows .NET Framework and PyInstaller).
+  Use the plugin repository's Inno installer. On new Codex Desktop builds
+  verify the ordinary app launch, composer layout and account actions.
 
 ## Status
 

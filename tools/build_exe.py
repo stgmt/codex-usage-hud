@@ -9,6 +9,7 @@ and ``*.log`` never enters PyInstaller's analysis graph.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import os
 import shlex
@@ -311,6 +312,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def build_composer_panel(output: Path) -> Path:
+    framework = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319"
+    source = SRC_ROOT / "codex_usage_hud" / "ComposerPanel.cs"
+    stamp = output.with_suffix(".sha256")
+    stamp.write_bytes(hashlib.sha256(source.read_bytes()).hexdigest().encode("ascii"))
+    subprocess.run([
+        str(framework / "csc.exe"), "/nologo", "/target:winexe", "/platform:x64",
+        "/optimize+", "/codepage:65001", f"/out:{output}",
+        "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
+        *[f"/r:{framework / 'WPF' / (lib + '.dll')}" for lib in
+          ("UIAutomationClient", "UIAutomationTypes", "WindowsBase")],
+        f"/resource:{stamp},SourceStamp", str(source),
+    ], check=True)
+    return output
+
+
 def verify_tokenplan_archive(output_exe: Path) -> None:
     """Reject any package carrying the standalone HUD updater before delivery."""
     from PyInstaller.archive.readers import CArchiveReader
@@ -329,12 +346,15 @@ def verify_tokenplan_archive(output_exe: Path) -> None:
     if package.extract(str(Path('codex_usage_hud') / 'assets' / renderer.name)) != renderer.read_bytes():
         raise RuntimeError('Packaged renderer differs from the checked-out bundle')
     for name in ('cli_app', 'codex_app_runtime', 'daemon_runtime', 'provider_gateway', 'renderer_catalog', 'instance_lock', 'tokenplan_usage', 'runtime_commands', 'renderer_runtime',
-                 'renderer_client', 'loading_feedback',
+                 'renderer_client', 'loading_feedback', 'native_panel', 'tokenplan_auth',
                  'renderer_runtime_assembly', 'renderer_event_loop', 'renderer_wait', 'runtime_orchestration'):
         code = archive.extract('codex_usage_hud.' + name)
         expected = compile((source / (name + '.py')).read_bytes(), code.co_filename, 'exec', dont_inherit=True)
         if code != expected:
             raise RuntimeError(f'Stale packaged HUD module: {name}')
+    panel = package.extract(str(Path("codex_usage_hud") / "ComposerPanel.exe"))
+    if hashlib.sha256((source / "ComposerPanel.cs").read_bytes()).hexdigest().encode() not in panel:
+        raise RuntimeError("Stale native composer panel")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -376,6 +396,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         build_root.mkdir(parents=True, exist_ok=True)
         dist_root.mkdir(parents=True, exist_ok=True)
+        helper = build_composer_panel(build_root / "ComposerPanel.exe")
+        command[-1:-1] = ["--add-data", pyinstaller_data_spec(helper, "codex_usage_hud")]
 
         try:
             output_exe.unlink()

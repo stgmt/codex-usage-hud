@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
             "show the HUD, and keep watching after Codex closes."
         ),
     )
-    parser.add_argument("--open-desktop", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--native-panel", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument(
         "--no-startup-prompt",
         action="store_true",
