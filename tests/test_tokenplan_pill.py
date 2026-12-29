@@ -82,20 +82,20 @@ def test_direct_percentages_floor_and_warn_only_for_exhausted_month():
         page = browser.new_page(viewport={"width": 840, "height": 600})
         _composer(page)
         for week, month, expected in [
-            (0, 0, "week 0% · mo 0%"),
-            (0.008, 0.02, "week <1% · mo <1%"),
-            (12.99, 38.8, "week 12% · mo 38%"),
-            (20, 40, "week 20% · mo 40%"),
-            (50, 99.999, "week 50% · mo 99%"),
-            (100, 99.9, "week 100% · mo 99%"),
-            (50, 100, "week 50% · mo 100% !"),
-            (20, 101, "week 20% · mo 100% !"),
+            (0, 0, "week 100% · mo 100%"),
+            (0.008, 0.02, "week 99% · mo 99%"),
+            (12.99, 38.8, "week 74% · mo 61%"),
+            (20, 40, "week 60% · mo 60%"),
+            (50, 99.999, "week 0% · mo <1%"),
+            (100, 99.9, "week 0% · mo <1%"),
+            (50, 100, "week 0% · mo 0%"),
+            (20, 101, "week 60% · mo 0%"),
         ]:
             main = _show(page, _usage(week, month))
             assert main.inner_text() == expected
-            assert main.locator("[data-exhausted]").count() == int(month >= 100)
+            assert main.locator("[data-exhausted]").count() == int(month >= 100) + int(week >= 50)
             if month >= 100:
-                assert main.locator("[data-exhausted]").inner_text() == "mo 100% !"
+                assert main.locator("[data-exhausted]").last.inner_text() == "mo 0%"
         browser.close()
 
 
@@ -109,10 +109,10 @@ def test_footer_aligns_before_model_and_preserves_both_values_in_narrow_slots():
             left = page.locator("#left").bounding_box()
             model = page.locator("#model").bounding_box()
             for data, parts in [
-                (_usage(12, 38), ["week 12%", "mo 38%"]),
-                (_usage(100, 100), ["week 100%", "mo 100% !"]),
-                (_usage(.1, .2), ["week <1%", "mo <1%"]),
-                ({"error": "Нет подписки"}, ["Нет подписки"]),
+                (_usage(12, 38), ["week 76%", "mo 62%"]),
+                (_usage(100, 100), ["week 0%", "mo 0%"]),
+                (_usage(.1, .2), ["week 99%", "mo 99%"]),
+                ({"error": "Нет подписки"}, ["Купить Токенплан"]),
                 ({}, ["week —", "mo —"]),
             ]:
                 main = _show(page, data)
@@ -136,17 +136,22 @@ def test_no_stale_usage_or_action_after_identity_switch():
         page = browser.new_page(viewport={"width": 840, "height": 600})
         _composer(page)
         for data, expected in [
-            (_usage(11, 33), "week 11% · mo 33%"),
-            (_usage(22, 44), "week 22% · mo 44%"),
-            ({"error": "Нет подписки"}, "Нет подписки"),
-            (_usage(12, 100), "week 12% · mo 100% !"),
+            (_usage(11, 33), "week 78% · mo 67%"),
+            (_usage(22, 44), "week 56% · mo 56%"),
+            ({"error": "Нет подписки"}, "Купить Токенплан"),
+            (_usage(12, 100), "week 76% · mo 0%"),
             ({"error": "ключ отклонён (401)"}, "week — · mo —"),
             ({"error": "шлюз недоступен"}, "week — · mo —"),
             (None, "week — · mo —"),
         ]:
             main = _show(page, data)
             assert main.inner_text() == expected
-            assert main.get_attribute("href") is None
+            link = main.locator("a")
+            if expected == "Купить Токенплан":
+                assert link.get_attribute("href") == "https://tokenplan.aipomogator.ru/dashboard/overview#billing"
+                link.click(trial=True, timeout=1500)
+            else:
+                assert link.count() == 0
             if not (data or {}).get("available"):
                 assert "%" not in page.get_by_role("status").get_attribute("aria-label")
         browser.close()

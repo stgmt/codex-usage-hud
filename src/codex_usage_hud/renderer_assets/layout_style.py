@@ -1527,6 +1527,18 @@ TEXT = r"""
             white-space: nowrap;
             min-width: 0;
           }
+          #${rootId} .tokenplan-buy {
+            font: inherit;
+            color: inherit;
+            pointer-events: auto;
+            cursor: pointer;
+            text-decoration: none;
+            white-space: inherit;
+          }
+          #${rootId} .tokenplan-buy:hover, #${rootId} .tokenplan-buy:focus-visible { text-decoration: underline; }
+          @container tokenplan-slot (width < 155px) {
+            #${rootId} .tokenplan-buy { font-size: min(12px, 12cqi); line-height: inherit; }
+          }
           #${rootId} .tokenplan-divider { margin-inline: .22em; }
           #${rootId} .tokenplan-metric > span { font-variant-numeric: tabular-nums; }
           #${rootId} .tokenplan-metric[data-exhausted] { color: #ff6868; }
