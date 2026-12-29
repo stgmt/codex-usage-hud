@@ -1153,6 +1153,10 @@ def _read_http_json(port: int, timeout_seconds: float, *, endpoint: str) -> Any:
     raise RuntimeError("No local CDP host was available")
 
 
+class CodexPageNotReady(RuntimeError):
+    """The local endpoint responded before Desktop published its main page."""
+
+
 def pick_page_target(targets: list[dict[str, Any]]) -> dict[str, Any]:
     pages = [
         target
@@ -1180,8 +1184,8 @@ def pick_page_target(targets: list[dict[str, Any]]) -> dict[str, Any]:
     if ranked_pages:
         return ranked_pages[0]
     if codex_pages:
-        raise RuntimeError("No main Codex CDP page target found")
-    raise RuntimeError("No Codex CDP page target found")
+        raise CodexPageNotReady("No main Codex CDP page target found")
+    raise CodexPageNotReady("No Codex CDP page target found")
 
 
 def _page_target_rank(target: dict[str, Any]) -> tuple[int, int]:
