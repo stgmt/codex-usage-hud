@@ -53,7 +53,7 @@ def _confirm_logout() -> bool:
         None,
         "Выйти из Tokenplan на этом компьютере?\nПодписка и вход на других устройствах сохранятся.",
         "Tokenplan",
-        0x00010124,
+        0x00010124 | 0x00040000,  # MB_TOPMOST keeps the prompt above the active Codex window.
     ) == 6
 
 

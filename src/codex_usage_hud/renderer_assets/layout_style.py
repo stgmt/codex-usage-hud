@@ -1613,7 +1613,7 @@ TEXT = r"""
           }
           @container tokenplan-slot (width < 114px) {
             #${rootId} [data-panel="request"] .codex-usage-hud-line:has(+ .tokenplan-gear) { display: none; }
-            #${rootId} .tokenplan-gear { margin: 0; }
+            #${rootId} .tokenplan-gear { margin: 0; width: min(23px, 100%); }
             #${rootId} .tokenplan-compact:not(:empty) { display: block; padding: 6px 9px; white-space: normal; font-size: 13px; }
           }
           #${rootId} .codex-usage-hud-budget-rails {

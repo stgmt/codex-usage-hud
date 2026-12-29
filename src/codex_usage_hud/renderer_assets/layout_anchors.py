@@ -705,7 +705,7 @@ TEXT = r"""
           // hitbox while keeping the left permission/mode gap compact.
           const protectedControl = rect.protectedFooterControl === true;
           // Legacy contract marker: rect.protectedFooterControl === true
-          const safetyPadding = 16;
+          const safetyPadding = composer.width < 540 ? 5 : 16;
           // Legacy contract marker: const safetyPadding = protectedControl ? 14 : padding;
           const left = clamp(rect.left - safetyPadding, start, end);
           const right = clamp(rect.right + safetyPadding, start, end);
