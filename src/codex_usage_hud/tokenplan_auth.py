@@ -46,14 +46,23 @@ class _Identity:
         return cls(path.parent.parent, digest)
 
 
+def _codex_owner():
+    from .platforms.windows import WindowsPlatform
+
+    window = WindowsPlatform()._find_codex_window()
+    if not window:
+        raise OSError("Codex window unavailable")
+    return ctypes.c_void_p(window)
+
+
 def _confirm_logout() -> bool:
     # MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND.
     # Closing the dialog, the default answer and a failed prompt all cancel.
     return ctypes.windll.user32.MessageBoxW(
-        None,
+        _codex_owner(),
         "Выйти из Tokenplan на этом компьютере?\nПодписка и вход на других устройствах сохранятся.",
         "Tokenplan",
-        0x00010124 | 0x00040000,  # MB_TOPMOST keeps the prompt above the active Codex window.
+        0x00010124,
     ) == 6
 
 
